@@ -63,3 +63,8 @@ a:hover { color: var(--muted); }
 .ov-warn.disp, .warn-tag.disp { background: var(--warn); color: #fff; }
 .ov-warn-line { font-size: 12px; line-height: 1.55; color: var(--ink); border-left: 3px solid var(--warn); padding: 2px 0 2px 8px; margin: 2px 0; }
 .ov-warn-line.note { border-left-style: dashed; }
+
+/* 盤中・計畫底下的兩頁 */
+.subpages { display: flex; gap: 4px; margin: -8px 0 18px; }
+.subpages a { padding: 6px 14px; border: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: 14px; }
+.subpages a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--card); }

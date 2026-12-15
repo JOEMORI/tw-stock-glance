@@ -29,3 +29,4 @@
 #report, #archive { display: flex; flex-direction: column; gap: 36px; }
 .wk-pick select { min-height: 36px; padding: 0 8px; border: 1px solid var(--pill); font: inherit; color: var(--ink); background: var(--card); }
 .check { font-size: 13px; }
+.wk-line { line-height: 1.8; margin: 6px 0; }

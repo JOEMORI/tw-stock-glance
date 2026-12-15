@@ -1,7 +1,7 @@
 // 盤中：node tests/intraday.test.mjs。fixture 是 2026-12-07 10:54 從證交所基本市況報導存下的真實回應。
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { fetchQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
+import { depthRatio, depthText, turnoverEst, turnoverText, parseFmtqik, turnoverRef, themeBoard, fetchQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -169,6 +169,51 @@ await test('櫃買指數每分鐘走勢（證交所 mis_ohlc_OTC.txt）', () => 
   assert.deepEqual(r.pts[0], [1797210060000, 292.95]);
   assert.equal(twClock(r.pts[0][0]).min, 9 * 60 + 1);
   assert.deepEqual(parseMisOhlc({}).pts, []);
+});
+
+
+// ---------- 2.9 盤中加強（2026-12-15 從使用者電腦存下的真實回應） ----------
+const fx15 = (f) => JSON.parse(fs.readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8'));
+await test('五檔委買委賣：合計張數、力道比、太少不算', () => {
+  const q = parseMis(fx15('mis_5lv_20261215.json'));
+  assert.equal(q['2330'].bidVol, 1235 + 1278 + 629 + 801 + 456);
+  assert.equal(q['2330'].askVol, 131 + 667 + 722 + 346 + 302);
+  const r = depthRatio(q['2330']);
+  assert.ok(r > 2 && r < 2.2);
+  assert.match(depthText(r), /委買較多（2\.\d 倍）/);
+  assert.match(depthText(depthRatio(q['6743'])), /委賣較多（1\.6 倍）/); // 委買 16、委賣 26
+  assert.equal(depthRatio({ bidVol: 5, askVol: 8 }), null); // 合計太少不算
+});
+await test('回測支撐：拉回到支撐上方 1% 內守住；跌破後站回；昨收已經貼著支撐不算', () => {
+  const q = { price: 100.5, prev: 104, low: 100.2, vol: 1000 };
+  const r = liveRow('X', { prev: 104, sup: 100, res: 120 }, q, 600);
+  assert.equal(r.events[0].key, 'suptest');
+  assert.match(r.events[0].t, /回測支撐 100\.0，目前守住/);
+  assert.match(liveRow('X', { prev: 104, sup: 100 }, { ...q, low: 99.5 }, 600).events[0].t, /跌破支撐 100\.0 後站回/);
+  assert.ok(!liveRow('X', { prev: 100.5, sup: 100 }, { ...q, prev: 100.5 }, 600).events.some((e) => e.key === 'suptest'));
+  assert.equal(liveRow('X', { prev: 104, sup: 100 }, { ...q, price: 99 }, 600).events[0].key, 'sup');
+});
+await test('大盤量能：每分鐘成交金額加總、推估全天、跟近 5 日比', () => {
+  const o = parseMisOhlc(fx15('mis_ohlc_tse_20261215.json'));
+  assert.equal(o.amt, 483016461990);
+  assert.equal(o.pts.length, 227);
+  const rows = parseFmtqik(fx15('twse_fmtqik_202612.json'));
+  assert.deepEqual(rows.at(-1), { date: '2026-12-14', amt: 639077314929 });
+  const ref = turnoverRef(rows, '2026-12-15');
+  assert.equal(ref.n, 5);
+  const t = turnoverEst(o.amt, 12 * 60 + 46, ref);
+  assert.ok(t.est > o.amt && t.est < o.amt * 1.3);
+  assert.match(turnoverText(t), /^成交 4,830 億，預估全天 [\d,]+ 億，/);
+  assert.equal(turnoverEst(o.amt, 9 * 60 + 10, ref), null);
+});
+await test('盤中族群：平均漲跌、上漲家數、領漲股、有自選股的標出來', () => {
+  const quotes = { A: { name: 'A', price: 110, prev: 100 }, B: { name: 'B', price: 105, prev: 100 }, C: { name: 'C', price: 99, prev: 100 }, D: { name: 'D', price: 95, prev: 100 }, E: { name: 'E', price: 96, prev: 100 }, F: { name: 'F', price: 97, prev: 100 } };
+  const b = themeBoard(quotes, [{ name: '資安', ids: ['A', 'B', 'C'] }, { name: '航運', ids: ['D', 'E', 'F', 'Z'] }, { name: '少', ids: ['A', 'Z'] }], ['B']);
+  assert.deepEqual(b.map((x) => x.name), ['資安', '航運']);
+  assert.equal(b[0].up, 2);
+  assert.equal(b[0].rows[0].id, 'A');
+  assert.ok(b[0].mine && !b[1].mine);
+  assert.ok(Math.abs(b[0].avg - 14 / 3) < 1e-9);
 });
 
 console.log(`\n${passed} 通過，${failed} 失敗`);

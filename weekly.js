@@ -5,7 +5,7 @@ import { loadStock, getStockInfo, loadEntity, loadDividends } from './lib/api.js
 import { analyze, aggregate, levels, breakouts, sma, instDaily, priceDigits, weekBand, weekKeyOf } from './lib/indicators.js';
 import { getRelations, relationMetrics } from './lib/relations.js';
 import { ensureMarket, readMarket } from './lib/market.js';
-import { THEMES, sectorTable, rankBy, screen, SCREEN } from './lib/sectors.js';
+import { THEMES, sectorTable, rankBy } from './lib/sectors.js';
 import { loadCalendar } from './lib/calendar.js';
 import { loadShareholding, holdingSeries } from './lib/tdcc.js';
 import { $, esc, fmtP, fmtInt, sInt, sPct, tone, arrow, md, fmtCorr } from './lib/format.js';
@@ -179,22 +179,14 @@ async function init() {
     const now = rankBy(sectorTable(market, THEMES, info, end), 'r5');
     const prev = rankBy(sectorTable(market, THEMES, info, end - 5), 'r5');
     const prevRank = new Map(prev.map((s, i) => [s.name, i + 1]));
-    $('rotation').innerHTML = now.map((s, i) => {
-      const pr = prevRank.get(s.name);
-      const diff = pr ? pr - (i + 1) : 0;
-      const lead = s.members.slice().sort((a, b) => b.r5 - a.r5)[0];
-      return `<tr><td>${i + 1}</td><td class="l">${esc(s.name)}</td><td class="${tone(s.r5)}">${sPct(s.r5, 1)}</td><td>${pr ?? '–'}${diff ? `（${diff > 0 ? '↑' : '↓'}${Math.abs(diff)}）` : '（–）'}</td><td class="l">${link(lead.id, lead.name)} <span class="${tone(lead.r5)}">${sPct(lead.r5, 1)}</span></td></tr>`;
-    }).join('');
     const riser = now.map((s, i) => ({ s, up: (prevRank.get(s.name) ?? i + 1) - (i + 1), rank: i + 1 })).sort((a, b) => b.up - a.up)[0];
     topFact = now[0];
     if (riser && riser.up >= 2) rotFact = riser;
-    $('rotNote').textContent = `資料日期 ${md(market.dates.at(-1))}。排名上升代表資金流入；連續兩週以上排在前三的族群，趨勢較明確。`;
-    const sc = screen(sectorTable(market, THEMES, info));
-    $('screenNote').textContent = `條件：題材族群 5 日漲幅前 ${SCREEN.topN} 名（${sc.top.join('、')}）· 站上 20 日線 · 量比 ${SCREEN.vr} 倍以上 · 外資連 ${SCREEN.fs} 日以上買超。只代表近期走勢符合條件，不構成投資建議。`;
-    const list = sc.picks.length ? sc.picks : sc.near;
-    $('picks').innerHTML = (sc.picks.length ? '' : '<p class="note" style="grid-column:1/-1">本週末沒有個股同時符合全部條件，以下為符合其中兩項的個股。</p>') + list.map((p) => `<div class="pick"><div class="ph"><span class="pn">${link(p.id, p.name)} <span class="muted small num">${p.id}</span></span><span class="num ${tone(p.r5)}">${sPct(p.r5, 1)}</span></div><span class="muted small">${esc(p.sector)} · 5 日漲幅</span><div class="tags">${p.checks.map((c) => `<span class="tag ${c.ok ? '' : 'miss'}">${esc(c.t)}</span>`).join('')}</div></div>`).join('');
+    const top3 = now.slice(0, 3).map((s) => `${esc(s.name)} <span class="${tone(s.r5)}">${sPct(s.r5, 1)}</span>`).join('、');
+    const lead = now[0]?.members.slice().sort((a, b) => b.r5 - a.r5)[0];
+    $('rotation').innerHTML = `本週題材漲幅前三：${top3}${lead ? `，領漲股 ${link(lead.id, lead.name)} <span class="${tone(lead.r5)}">${sPct(lead.r5, 1)}</span>` : ''}${rotFact ? `；排名上升最多：${esc(rotFact.s.name)}（第 ${rotFact.rank} 名，↑${rotFact.up}）` : ''}。資料日期 ${md(market.dates.at(-1))}。`;
   } else {
-    $('rotation').innerHTML = '<tr><td colspan="5" class="l empty">全市場行情不足兩週，請先開啟收盤速覽頁讓它下載</td></tr>';
+    $('rotation').textContent = '全市場行情不足兩週，請先開啟收盤速覽頁讓它下載';
   }
 
   // 下週行事曆

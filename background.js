@@ -338,7 +338,8 @@ chrome.notifications.onClicked.addListener((id) => {
 
 // 盤中檢查（每 3 分鐘）：持股停損、計畫價位、提醒價一定通知；跌破支撐、帶量突破、漲跌停、大漲大跌在開啟「收盤後通知」時才通知。
 // 同一天同一檔同一件事只通知一次。
-const PERSONAL = /^(stop|pstop|ptarget|pentry|above|below)/;
+// 個人設定的價位，加上回測支撐（想在支撐買的人等的就是這個），不管通知設定都通知
+const PERSONAL = /^(stop|pstop|ptarget|pentry|above|below|suptest)/;
 async function intradayCheck() {
   const st = await getSettings();
   if (st.intraday === false) return;

@@ -55,3 +55,12 @@
 
 .ch-live iframe { width: 100%; height: 72vh; min-height: 480px; border: 1px solid var(--line); background: #0e1117; display: block; }
 .iv-chat .row-between .seg button { min-height: 30px; padding: 0 12px; font-size: 13px; }
+
+/* 大盤量能 */
+.idx-turn { margin: 6px 0 0; color: var(--ink); }
+/* 盤中族群 */
+.th-sec { margin-bottom: 16px; }
+.th-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 0 24px; }
+.th { display: grid; grid-template-columns: 9em 4.5em 4.2em 1fr; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.th.mine .th-n { font-weight: 600; }
+.th-l { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
