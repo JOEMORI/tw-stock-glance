@@ -578,3 +578,9 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .stock-bar .key-nums { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 4px; }
 .stock-bar .key-nums .stat { padding: 4px 0; }
 .chart-h { margin: 0; font-size: 15px; }
+
+.chart-key { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--ink); }
+.ck-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+.ck-row > span { display: inline-flex; align-items: center; gap: 6px; }
+.ck-h { min-width: 7em; color: var(--muted); }
+.ck-sw { display: inline-block; width: 22px; height: 0; }

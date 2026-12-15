@@ -820,7 +820,15 @@ function renderChart(a) {
   });
 
   drawCompare(chart, c, cfg, dg);
-  $('chartNote').textContent = (a.patched ? `最新一天（${md(a.patched)}）的行情與三大法人來自交易所，Yahoo 尚未更新。` : '') + `價格已做除權息還原（最新價為實際成交價）。壓力與支撐：最近 ${cfg.win} 根 K 棒的轉折點，價格相近的合併成區間，測試次數越多越重要；虛線為第一道、點線為第二道，價位標在右側。▲ 帶量突破${cfg.lookText}高點，▼ 跌破${cfg.lookText}低點，● 除權息、法說會、關聯公司財報；滑到 K 棒上會在圖上方寫出是什麼事件。均線 ${cfg.ma.join('、')}。`;
+  // 圖例：每種線是什麼。預測線只在日 K 畫
+  const unit = { d: '日', w: '週', m: '月' }[state.period] || '日';
+  const sw = (style, color, w = 2) => `<i class="ck-sw" style="border-top:${w}px ${style} ${color}"></i>`;
+  const maName = (n) => (state.period === 'd' && n === 20 ? '20 日線（月線）' : state.period === 'd' && n === 60 ? '60 日線（季線）' : `${n} ${unit}線`);
+  const keyRows = [`<div class="ck-row"><span class="ck-h">均線</span>${cfg.ma.map((n, i) => `<span>${sw('solid', `var(--ma${i + 1})`)}${maName(n)}</span>`).join('')}</div>`,
+    `<div class="ck-row"><span class="ck-h">壓力支撐</span><span>${sw('dashed', '#1A1A1A', 1)}第一道</span><span>${sw('dotted', '#9A968C', 1)}第二道</span><span class="muted">價位標在右側</span></div>`];
+  if (fc?.base) keyRows.push(`<div class="ck-row"><span class="ck-h">未來 5 天預測</span><span>${sw('dotted', '#9A968C', 2)}80% 機率範圍（只看過去波動）</span><span>${sw('dashed', '#5C5C5C', 1)}範圍的中間值</span>${fc.kronos?.med ? `<span>${sw('solid', '#D97706', 3)}Kronos 模型預測路徑</span>` : ''}<span class="muted">${fc.kronos?.med ? '兩組預測方向不同時，代表方向不明確；' : ''}準不準看下方「接下來 5 天」的成績</span></div>`);
+  $('chartKey').innerHTML = keyRows.join('');
+  $('chartNote').textContent = (a.patched ? `最新一天（${md(a.patched)}）的行情與三大法人來自交易所，Yahoo 尚未更新。` : '') + `價格已做除權息還原（最新價為實際成交價）。壓力與支撐：最近 ${cfg.win} 根 K 棒的轉折點，價格相近的合併成區間，測試次數越多越重要。▲ 帶量突破${cfg.lookText}高點，▼ 跌破${cfg.lookText}低點，● 除權息、法說會、關聯公司財報；滑到 K 棒上會在圖上方寫出是什麼事件。`;
 }
 
 // ---------- 美股、匯率、指數走勢視窗 ----------
