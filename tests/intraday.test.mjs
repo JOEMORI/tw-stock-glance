@@ -1,7 +1,6 @@
 // 盤中：node tests/intraday.test.mjs。fixture 是 2026-12-07 10:54 從證交所基本市況報導存下的真實回應。
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { parseSearch, parseArticle, mentionMatcher, chatStats } from '../lib/chat.js';
 import { fetchQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
 
 let passed = 0, failed = 0;
@@ -137,42 +136,6 @@ await test('盤後分析的昨收對不上（舊資料或除權息）：不用�
   assert.equal(r.name, '台積電');
 });
 
-console.log('股版閒聊（PTT）');
-const art = parseArticle(fs.readFileSync(new URL('./fixtures/ptt_chat_20261207.html', import.meta.url), 'utf8'));
-const names = { 2330: '台積電', 2412: '中華電', 2454: '聯發科', 2317: '鴻海', 3008: '大立光', 6488: '環球晶', 2105: '正新', 1101: '台泥', 2201: '裕隆', 9910: '豐泰' };
-await test('搜尋：找到當天的盤中閒聊，新到舊', () => {
-  const list = parseSearch(fs.readFileSync(new URL('./fixtures/ptt_search_chat.html', import.meta.url), 'utf8'));
-  assert.equal(list[0].date, '2026-12-07');
-  assert.equal(list[0].url, 'https://www.ptt.cc/bbs/Stock/M.1796603408.A.B97.html');
-  assert.equal(list[1].date, '2026-12-04');
-});
-await test('文章：標題、推噓、帳號、內容、時間', () => {
-  assert.equal(art.title, '[閒聊] 2026/12/07 盤中閒聊');
-  assert.equal(art.pushes.length, 60);
-  assert.deepEqual([art.pushes[0].kind, art.pushes[0].user, art.pushes[0].text, art.pushes[0].time], ['a', 'Heyer', '塊陶啊 救命', '08:30']);
-  assert.equal(art.pushes[0].at, Date.UTC(2026, 11, 7, 0, 30));
-  assert.ok(art.pushes.some((p) => p.kind === 'u'));
-  assert.equal(art.pushes.at(-1).time, '11:10');
-});
-await test('提到的股票：名稱、代號、暱稱；常用詞與年份不算', () => {
-  const m = mentionMatcher({ ...names, 2002: '中鋼', 1216: '統一' });
-  assert.deepEqual([...m('中華電漲了4塊，看來資金避難')], ['2412']);
-  assert.deepEqual([...m('GG 2180 一直有人撐')], ['2330']);
-  assert.deepEqual([...m('2330 跟 6488 都綠')].sort(), ['2330', '6488']);
-  assert.deepEqual([...m('2026 年統一發票')], []);
-  assert.deepEqual([...m('發哥跟海公公')].sort(), ['2317', '2454']);
-  const w = mentionMatcher(names, { codes: ['6488'] });
-  assert.deepEqual([...w('2330 跟 6488 都綠')], ['6488'], '只認自選股的代號');
-  assert.deepEqual([...w('6488塊')], [], '後面接元、塊、點是價格');
-});
-await test('氣氛：近 10 分鐘推噓、每分鐘則數、最常被提到', () => {
-  const s = chatStats(art.pushes, mentionMatcher(names), { watch: ['2330'] });
-  assert.equal(s.end, Date.UTC(2026, 11, 7, 3, 10));
-  assert.equal(s.u + s.d + s.a, s.n);
-  for (const x of s.mentions) assert.equal(x.watch, x.id === '2330');
-});
-
-console.log('走勢曲線');
 const yh = parseYahooIntraday(JSON.parse(fs.readFileSync(new URL('./fixtures/yahoo5m_2330.json', import.meta.url), 'utf8')));
 await test('Yahoo 5 分鐘線：今天的點與昨收', () => {
   assert.equal(yh.prev, 2260);

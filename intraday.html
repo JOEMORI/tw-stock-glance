@@ -39,17 +39,10 @@
     </section>
 
     <section class="card iv-chat" aria-labelledby="chH">
-      <div class="row-between"><h2 class="sec-title" id="chH">股版盤中閒聊</h2><div id="chMode" class="seg" role="group" aria-label="顯示方式"><button type="button" data-m="live" aria-pressed="true">即時彈幕</button><button type="button" data-m="list" aria-pressed="false">推文列表</button></div></div>
+      <div class="row-between"><h2 class="sec-title" id="chH">股版盤中閒聊</h2></div>
       <div id="chLive" class="ch-live">
-        <iframe id="chFrame" title="股版閒聊彈幕" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>
-        <p class="muted small iv-foot">即時彈幕是「股版閒聊彈幕」網站本身（<a href="https://ptt-danmaku.stockchat88.workers.dev/" target="_blank" rel="noopener">在新分頁開啟</a>），推文即時捲動，右上角齒輪可以調速度與字體。</p>
-      </div>
-      <div id="chList" class="ch-list" hidden>
-        <div id="chStats" class="ch-stats num"></div>
-        <div id="chMen" class="ch-men"></div>
-        <div class="ch-tools"><div id="chSeg" class="seg" role="group" aria-label="篩選"><button type="button" data-v="all" aria-pressed="true">全部</button><button type="button" data-v="men" aria-pressed="false">提到股票</button><button type="button" data-v="watch" aria-pressed="false">提到自選股</button></div><a id="chLink" class="muted small" target="_blank" rel="noopener"></a><span id="chNote" class="muted small"></span></div>
-        <ol id="chFeed" class="ch-feed"></ol>
-        <p class="muted small iv-foot">推文列表讀 PTT 網頁版：網頁版約慢 10 分鐘，而且只顯示部分推文，用來看大家在聊哪些股票。網友發言只看氣氛，不是資訊來源。</p>
+        <iframe id="chFrame" title="股版閒聊彈幕" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" src="https://ptt-danmaku.stockchat88.workers.dev/"></iframe>
+        <p class="muted small iv-foot">即時彈幕是「股版閒聊彈幕」網站本身（<a href="https://ptt-danmaku.stockchat88.workers.dev/" target="_blank" rel="noopener">在新分頁開啟</a>），推文即時捲動，右上角齒輪可以調速度與字體。網友發言只看氣氛，不是資訊來源。</p>
       </div>
     </section>
   </div>
