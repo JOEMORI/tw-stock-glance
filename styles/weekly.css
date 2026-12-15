@@ -1,4 +1,4 @@
-.narrow { max-width: 960px; gap: 36px; }
+.narrow { gap: 36px; } /* 3.0.2：跟其他頁同寬（1360px），導覽列不再折成兩行 */
 .wk-sec { display: flex; flex-direction: column; gap: 14px; }
 .wk-sec h2 { margin: 0; font-size: 18px; font-weight: 700; }
 .summary { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; line-height: 1.7; }
@@ -30,3 +30,13 @@
 .wk-pick select { min-height: 36px; padding: 0 8px; border: 1px solid var(--pill); font: inherit; color: var(--ink); background: var(--card); }
 .check { font-size: 13px; }
 .wk-line { line-height: 1.8; margin: 6px 0; }
+.wk-main h3 { margin: 8px 0 0; font-size: 15px; }
+.mkt-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; padding: 16px 18px; background: var(--card); border: 1px solid var(--line); }
+.mkt-head .k { display: block; font-size: 13px; color: var(--muted); }
+.mkt-head .v { display: block; font-size: 24px; font-weight: 600; margin-top: 2px; }
+.mkt-head .s { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.wk-sig td.l { white-space: normal; }
+.wk-changes { display: flex; flex-direction: column; gap: 0; background: var(--card); border: 1px solid var(--line); }
+.wk-ch { display: grid; grid-template-columns: 10em 1fr; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
+.wk-ch:last-child { border-bottom: 0; }
+.wk-ch ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.6; }

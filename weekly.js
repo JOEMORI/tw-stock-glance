@@ -1,13 +1,17 @@
 import { initScale } from './lib/ui.js';
 initScale();
 import { getWatchlist, getSettings, localKeys } from './lib/storage.js';
-import { loadStock, getStockInfo, loadEntity, loadDividends } from './lib/api.js';
+import { loadStock, getStockInfo, loadEntityLong } from './lib/api.js';
 import { analyze, aggregate, levels, breakouts, sma, instDaily, priceDigits, weekBand, weekKeyOf } from './lib/indicators.js';
-import { getRelations, relationMetrics } from './lib/relations.js';
+import { getRelations } from './lib/relations.js';
 import { ensureMarket, readMarket } from './lib/market.js';
 import { THEMES, sectorTable, rankBy } from './lib/sectors.js';
 import { loadCalendar } from './lib/calendar.js';
-import { loadShareholding, holdingSeries } from './lib/tdcc.js';
+import { breadthSeries } from './lib/pulse.js';
+import { readArchive } from './lib/archive.js';
+import { instDays } from './lib/flow.js';
+import { readWarn, warnOf } from './lib/warn.js';
+import { weekAhead, checkWeek, tally, settleDates, weekChanges } from './lib/weekahead.js';
 import { $, esc, fmtP, fmtInt, sInt, sPct, tone, arrow, md, fmtCorr } from './lib/format.js';
 
 const W = ['日', '一', '二', '三', '四', '五', '六'];
@@ -105,67 +109,20 @@ async function init() {
   $('wkRange').textContent = `涵蓋 ${md(firstDay)}（${wd(firstDay)}）至 ${md(lastDay)}（${wd(lastDay)}）`;
   document.title = `每週報告 ${md(firstDay)}–${md(lastDay)}`;
 
-  // 持股總覽
-  let sh = null;
-  try { sh = await loadShareholding(); } catch (e) { /* 略過 */ }
-  $('overview').innerHTML = rows.map(({ id, name: n, w, a }) => {
-    const dg = priceDigits(w.close);
-    const s = sh ? holdingSeries(sh, id) : [];
-    const big = s.length ? `${s.at(-1).big.toFixed(2)}%${s.length > 1 ? `（${sPct(s.at(-1).big - s.at(-2).big, 2).replace('%', '')}）` : ''}` : '–';
-    return `<tr><td class="l"><b>${link(id, n)}</b> <span class="muted small">${id}</span></td><td>${fmtP(w.close, dg)}</td><td class="${tone(w.pct)}">${arrow(w.pct)}${sPct(w.pct)}</td><td>${w.volRatio == null ? '–' : w.volRatio.toFixed(2) + ' 倍'}</td><td class="${tone(w.foreign)}">${sInt(w.foreign)}</td><td>${w.res == null ? '–' : fmtP(w.res, dg)}</td><td>${w.sup == null ? '–' : fmtP(w.sup, dg)}</td><td>${big}</td></tr>`;
-  }).join('');
-
-  // 個股細節
-  $('details').innerHTML = rows.map(({ id, name: n, a, w }) => {
-    const dg = priceDigits(w.close);
-    const rev = a.revenue.at(-1);
-    const pos = Math.min(100, Math.max(0, ((w.close - w.low) / (w.high - w.low)) * 100));
-    const sig = [...w.events, ...a.signals.filter((s) => /營收|融資|外資|投信/.test(s.t))];
-    return `<article class="wk-card">
-      <div class="wk-head"><div><span class="muted small num">${id}</span><br><span class="nm">${link(id, n)}</span></div>
-        <div class="px">${sparkSVG(w.spark, w.pct >= 0 ? UP : DOWN)}<div style="text-align:right"><b class="num">${fmtP(w.close, dg)}</b><br><span class="num ${tone(w.pct)}">${arrow(w.pct)}${sPct(w.pct)}（週）</span></div></div></div>
-      <div class="wk-cols">
-        <div><span class="muted small">三大法人（本週，張）</span>
-          <div class="kv"><span>外資</span><span class="num ${tone(w.foreign)}">${sInt(w.foreign)}</span></div>
-          <div class="kv"><span>投信</span><span class="num ${tone(w.trust)}">${sInt(w.trust)}</span></div>
-          <div class="kv"><span>自營商</span><span class="num ${tone(w.dealer)}">${sInt(w.dealer)}</span></div></div>
-        <div><span class="muted small">月營收</span>${rev ? `<b class="num ${tone(rev.yoy)}" style="font-size:20px;font-weight:500">年增 ${sPct(rev.yoy, 1)}</b><span class="muted small num">${rev.label} · ${(rev.revenue / 1e8).toFixed(2)} 億${a.revenueStreak.n >= 2 ? ` · 連 ${a.revenueStreak.n} 月年${a.revenueStreak.dir > 0 ? '增' : '減'}` : ''}</span>` : '<span class="empty">無資料</span>'}</div>
-        <div><span class="muted small">本週訊號</span><div class="tags">${sig.length ? sig.map((s) => `<span class="tag ${tone(s.d)}">${esc(s.t)}</span>`).join('') : '<span class="empty">本週沒有觸發訊號</span>'}</div></div>
-      </div>
-      ${(() => {
-        const pp = prevPred[id];
-        if (!pp) return '';
-        const where = w.close > pp.high ? '高於區間' : w.close < pp.low ? '低於區間' : '落在區間內';
-        return `<div class="check muted">上週預估本週區間 ${fmtP(pp.low, dg)}–${fmtP(pp.high, dg)}，本週收 ${fmtP(w.close, dg)}：<b class="${where === '落在區間內' ? '' : where === '高於區間' ? 'up' : 'down'}">${where}</b></div>`;
-      })()}
-      <div class="range"><div class="row-between"><span class="muted small">下週波動區間（約 68% 機率）</span><span class="muted small">依近 20 日波動度估算，不是方向預測</span></div>
-        <div class="track"><i style="left:${pos}%"></i></div>
-        <div class="row-between num small"><span>${fmtP(w.low, dg)}</span><span class="muted">目前 ${fmtP(w.close, dg)}</span><span>${fmtP(w.high, dg)}</span></div></div>
-    </article>`;
-  }).join('');
-
-  // 關聯
-  setStatus('整理關聯對象');
-  const relBlocks = [];
-  const relFacts = [];
+  // 自選股這週什麼變了
+  let warn = null;
+  try { warn = await readWarn(); } catch (e) { /* 沒有 */ }
+  const wkFirst = firstDay;
+  const changed = [], quiet = [];
   for (const r of rows) {
-    const list = await getRelations(r.id);
-    const ss = r.a.daily.map((x) => [x.time, x.close]);
-    const items = [];
-    for (const e of list) {
-      try {
-        const m = relationMetrics(ss, await loadEntity(e), e.kind);
-        if (m) items.push({ e, m });
-      } catch (err) { /* 略過 */ }
-    }
-    for (const it of items) if (it.m.corr != null && it.m.corrPrev != null && Math.abs(it.m.corr - it.m.corrPrev) >= 0.05 && it.e.kind !== 'fx') relFacts.push({ stock: r.name, ...it });
-    relBlocks.push(`<div><h3>${esc(r.name)}</h3><div class="table-box"><table class="tbl num"><thead><tr><th class="l">關聯對象</th><th class="l">關係</th><th>本週</th><th>相關（上週）</th></tr></thead><tbody>${items.map(({ e, m }) => {
-      const dc = m.corr != null && m.corrPrev != null ? m.corr - m.corrPrev : 0;
-      const tr = Math.abs(dc) >= 0.05 ? (dc > 0 ? ' ↑' : ' ↓') : '';
-      return `<tr><td class="l">${e.kind === 'tw' && e.id !== 'TAIEX' ? link(e.id, e.name) : esc(e.name || e.id)} <span class="muted small">${esc(e.id)}</span></td><td class="l">${esc(e.rel)}</td><td class="${tone(m.r5)}">${sPct(m.r5, 1)}</td><td>${fmtCorr(m.corr)}（${fmtCorr(m.corrPrev)}）${tr}</td></tr>`;
-    }).join('') || '<tr><td class="l empty" colspan="4">尚未設定關聯對象</td></tr>'}</tbody></table></div></div>`);
+    const d = r.a.daily;
+    const cut = d.findIndex((x) => x.time >= wkFirst) - 1;
+    const ch = cut > 0 ? weekChanges(d, cut, { inst: instDaily(r.data.inst || []), warn: warnOf(warn, r.id), val: r.a.valuation, per: r.a.per?.PER }) : [];
+    (ch.length ? changed : quiet).push({ ...r, ch });
   }
-  $('relations').innerHTML = relBlocks.join('');
+  $('changes').innerHTML = (changed.map((r) => `<div class="wk-ch"><div><b>${link(r.id, r.name)}</b> <span class="muted small">${r.id}</span><br><span class="num ${tone(r.w.pct)} small">本週 ${sPct(r.w.pct)}</span></div><ul>${r.ch.map((c) => `<li class="${c.d > 0 ? 'up' : 'down'}"><span style="color:var(--ink)">${esc(c.t)}</span></li>`).join('')}</ul></div>`).join('')
+    || '<div class="wk-ch"><div></div><div class="muted">這週自選股沒有明顯轉折。</div></div>')
+    + (changed.length && quiet.length ? `<div class="wk-ch"><div class="muted small">沒有明顯轉折</div><div class="muted small">${quiet.map((r) => esc(r.name)).join('、')}</div></div>` : '');
 
   // 族群輪動與強勢股
   setStatus('整理全市場行情');
@@ -182,14 +139,23 @@ async function init() {
     const riser = now.map((s, i) => ({ s, up: (prevRank.get(s.name) ?? i + 1) - (i + 1), rank: i + 1 })).sort((a, b) => b.up - a.up)[0];
     topFact = now[0];
     if (riser && riser.up >= 2) rotFact = riser;
-    const top3 = now.slice(0, 3).map((s) => `${esc(s.name)} <span class="${tone(s.r5)}">${sPct(s.r5, 1)}</span>`).join('、');
-    const lead = now[0]?.members.slice().sort((a, b) => b.r5 - a.r5)[0];
-    $('rotation').innerHTML = `本週題材漲幅前三：${top3}${lead ? `，領漲股 ${link(lead.id, lead.name)} <span class="${tone(lead.r5)}">${sPct(lead.r5, 1)}</span>` : ''}${rotFact ? `；排名上升最多：${esc(rotFact.s.name)}（第 ${rotFact.rank} 名，↑${rotFact.up}）` : ''}。資料日期 ${md(market.dates.at(-1))}。`;
-  } else {
-    $('rotation').textContent = '全市場行情不足兩週，請先開啟收盤速覽頁讓它下載';
   }
 
-  // 下週行事曆
+  // 下週大盤：加權指數近兩年日 K
+  setStatus('推估下週大盤');
+  let wa = null, idxWeek = null;
+  try {
+    const rowsI = await loadEntityLong({ kind: 'tw', id: 'TAIEX' });
+    const ib = rowsI.map((r) => ({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4], volume: 0 })).filter((x) => x.close > 0);
+    let inst = [];
+    try { inst = instDays(await readArchive()); } catch (e) { /* 法人存檔還沒有 */ }
+    const k0 = ib.findIndex((x) => x.time >= firstDay);
+    if (k0 > 0) idxWeek = { close: ib.at(-1).close, pct: (ib.at(-1).close / ib[k0 - 1].close - 1) * 100 };
+    wa = weekAhead(ib, { bs: market.dates.length > 21 ? breadthSeries(market) : null, inst, market });
+  } catch (e) { /* 指數資料暫時抓不到 */ }
+  renderMarket(wa, thisKey, prevKey);
+
+  // 下週大事
   setStatus('整理行事曆');
   const nextMon = new Date(weekKey(lastDay) + 'T00:00:00Z');
   nextMon.setUTCDate(nextMon.getUTCDate() + 7);
@@ -209,6 +175,7 @@ async function init() {
       }
     } catch (e) { /* 略過 */ }
   }
+  for (const d of settleDates(days[0], days[4])) cal.push({ d, t: '台指期、台指選擇權月結算（結算前後波動常放大）' });
   cal.sort((a, b) => (a.d < b.d ? -1 : 1));
   $('calendar').innerHTML = cal.length
     ? cal.map((c) => `<div><span class="muted num">${md(c.d)}（${wd(c.d)}）</span><span>${esc(c.t)}</span></div>`).join('')
@@ -218,15 +185,12 @@ async function init() {
   const sorted = rows.slice().sort((x, y) => y.w.pct - x.w.pct);
   const ups = rows.filter((r) => r.w.pct > 0).length;
   const s = [];
+  if (idxWeek) s.unshift(`加權指數本週 ${sPct(idxWeek.pct)}，收 ${Math.round(idxWeek.close).toLocaleString('en-US')}。`);
   s.push(`自選股 ${rows.length} 檔，${ups} 漲 ${rows.length - ups} 跌。表現最好的是 ${sorted[0].name}（${sPct(sorted[0].w.pct)}）` + (rows.length > 1 ? `，最弱的是 ${sorted.at(-1).name}（${sPct(sorted.at(-1).w.pct)}）。` : '。'));
   const fBig = rows.slice().sort((x, y) => Math.abs(y.w.foreign) - Math.abs(x.w.foreign))[0];
   if (fBig && fBig.w.foreign) s.push(`外資本週對 ${fBig.name} ${fBig.w.foreign > 0 ? '買超' : '賣超'} ${fmtInt(Math.abs(fBig.w.foreign))} 張，是自選股中動作最大的一檔。`);
   if (topFact) s.push(`題材族群本週最強是 ${topFact.name}（${sPct(topFact.r5, 1)}）` + (rotFact ? `；${rotFact.s.name} 排名上升 ${rotFact.up} 名，升到第 ${rotFact.rank}。` : '。'));
-  if (relFacts.length) {
-    const f = relFacts.sort((x, y) => Math.abs(y.m.corr - y.m.corrPrev) - Math.abs(x.m.corr - x.m.corrPrev))[0];
-    s.push(`${f.stock} 與 ${f.e.name || f.e.id} 的連動${f.m.corr > f.m.corrPrev ? '變強' : '變弱'}，相關係數由 ${fmtCorr(f.m.corrPrev)} ${f.m.corr > f.m.corrPrev ? '升' : '降'}到 ${fmtCorr(f.m.corr)}。`);
-  }
-  if (cal.length) s.push(`下週有 ${cal.length} 個已知事件，見行事曆。`);
+  if (changed.length) s.push(`自選股有 ${changed.length} 檔出現轉折，見上方。`);
   const checked = rows.filter((r) => prevPred[r.id]);
   if (checked.length) {
     const hit = checked.filter((r) => r.w.close >= prevPred[r.id].low && r.w.close <= prevPred[r.id].high).length;
@@ -243,12 +207,43 @@ async function init() {
   await fillWeekSelect(thisKey);
 }
 
+// 下週大盤區塊；推估存起來，下週對答案
+async function renderMarket(wa, thisKey, prevKey) {
+  if (!wa) { $('mktHead').innerHTML = '<p class="empty">加權指數資料暫時抓不到，稍後重新整理。</p>'; $('mktSigs').innerHTML = ''; return; }
+  const n0 = (v) => Math.round(v).toLocaleString('en-US');
+  const LEAN_TONE = { up: 'up', upLean: 'up', down: 'down', downLean: 'down', flat: '' };
+  $('mktHead').innerHTML = `
+    <div><span class="k">未來 5 個交易日（下週）80% 機率區間</span><span class="v num">${n0(wa.lo)}～${n0(wa.hi)}</span><span class="s num">${sPct((wa.lo / wa.close - 1) * 100, 1)}～${sPct((wa.hi / wa.close - 1) * 100, 1)}，目前 ${n0(wa.close)}（${md(wa.date)}）</span></div>
+    <div><span class="k">一半機率在</span><span class="v num">${n0(wa.q25)}～${n0(wa.q75)}</span><span class="s">${wa.volPct != null ? `目前波動在過去一年的 ${wa.volPct}% 位置${wa.volPct >= 80 ? '，偏大' : wa.volPct <= 20 ? '，偏小' : ''}` : ''}</span></div>
+    <div><span class="k">方向（綜合有參考價值的依據）</span><span class="v ${LEAN_TONE[wa.lean.key]}">${wa.lean.label}</span><span class="s">${wa.lean.vote ? `${Math.abs(wa.lean.vote)} 個夠準的依據同方向` : '夠準的依據沒有一致的方向'}</span></div>`;
+  const J = { 1: ['偏多', 'up'], '-1': ['偏空', 'down'], 0: ['中性', ''] };
+  $('mktSigs').innerHTML = wa.signals.map((x) => {
+    const trusted = x.bt.n >= 15 && x.bt.rate >= 0.55;
+    const acc = x.bt.n ? `${Math.round(x.bt.rate * 100)}%（${x.bt.n} 次）${trusted ? '' : x.bt.n < 15 ? '，次數太少' : '，參考價值低'}` : '還沒有足夠紀錄';
+    return `<tr><td class="l"><b>${esc(x.label)}</b></td><td class="l">${esc(x.why)}</td><td class="${J[x.s][1]}">${J[x.s][0]}</td><td class="${trusted ? '' : 'muted'}">${acc}</td></tr>`;
+  }).join('');
+  // 對答案
+  const rec = { date: wa.date, close: wa.close, lo: wa.lo, hi: wa.hi, lean: wa.lean };
+  const all = await chrome.storage.local.get(null);
+  const keys = Object.keys(all).filter((k) => k.startsWith('wkMkt:') && k !== 'wkMkt:' + thisKey).sort();
+  const hist = keys.map((k) => all[k]);
+  const checks = hist.map((h, i) => checkWeek(h, (hist[i + 1] || rec).close));
+  const prev = all['wkMkt:' + prevKey];
+  const last = prev ? checkWeek(prev, wa.close) : null;
+  const t = tally(checks);
+  $('mktCheck').innerHTML = last
+    ? `上週推估：區間 ${n0(prev.lo)}～${n0(prev.hi)}、方向「${esc(prev.lean?.label || '–')}」；實際到 ${md(wa.date)} ${sPct(last.ret * 100, 1)}，<b>${last.inRange ? '落在區間內' : '超出區間'}</b>${last.right == null ? '' : `，方向<b class="${last.right ? 'up' : 'down'}">${last.right ? '猜對' : '猜錯'}</b>`}。累積 ${t.weeks} 週：區間命中 ${t.inRange} 週（理論上約 80%）${t.dirN ? `，有方向的 ${t.dirN} 週猜對 ${t.dirHit} 週` : ''}。`
+    : '這是第一次記下推估，下週打開週報會先對答案。';
+  await chrome.storage.local.set({ ['wkMkt:' + thisKey]: rec });
+}
+
 async function pruneArchive() {
   const allKeys = await localKeys();
   const keys = allKeys.filter((k) => k.startsWith('wk:')).sort();
   const old = keys.slice(0, Math.max(0, keys.length - 26));
   const oldPred = allKeys.filter((k) => k.startsWith('wkPred:')).sort().slice(0, -27);
-  if (old.length || oldPred.length) await chrome.storage.local.remove([...old, ...oldPred]);
+  const oldMkt = allKeys.filter((k) => k.startsWith('wkMkt:')).sort().slice(0, -104);
+  if (old.length || oldPred.length || oldMkt.length) await chrome.storage.local.remove([...old, ...oldPred, ...oldMkt]);
 }
 
 async function fillWeekSelect(current) {

@@ -27,54 +27,37 @@
   <nav class="pages" aria-label="主要頁面">
     <a href="dashboard.html" data-page="dashboard"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
     <a href="radar.html" data-page="radar"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
-    <a href="weekly.html" data-page="weekly" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>本週回顧、下週行事曆</span></span><span class="pg-note">週六更新</span></a>
+    <a href="weekly.html" data-page="weekly" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
     <a href="intraday.html" data-page="intraday"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
   </nav>
 
 
   <div id="report">
-  <section class="wk-sec">
-    <h2>本週摘要</h2>
-    <ol id="summary" class="summary"></ol>
-  </section>
-
-  <section class="wk-sec">
-    <h2>持股總覽</h2>
-    <div class="table-box">
-      <table class="tbl num">
-        <thead><tr><th class="l">股票</th><th>週收盤</th><th>週漲跌</th><th>週量／上週</th><th>外資本週（張）</th><th>週線壓力</th><th>週線支撐</th><th>千張大戶</th></tr></thead>
-        <tbody id="overview"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="wk-sec">
-    <h2>個股細節</h2>
-    <div id="details" class="wk-details"></div>
-  </section>
-
-  <section class="wk-sec">
-    <h2>本週關聯脈絡</h2>
-    <p class="note">本週漲跌為關聯對象近 5 個交易日；相關係數為與持股近 60 日報酬，箭頭表示比上週變強或變弱。</p>
-    <div id="relations" class="wk-rel"></div>
-  </section>
-
-  <section class="wk-sec">
-    <h2>族群與強勢股</h2>
-    <p id="rotation" class="wk-line"></p>
-    <p class="note">完整排名在<a href="radar.html">市場頁的題材輪動</a>，族群漲跌與法人資金流向在<a href="radar.html#secSectors">市場頁的族群與法人</a>，符合條件的個股在<a href="radar.html#secPick">市場頁的選股</a>。</p>
-  </section>
-
-  <section class="wk-sec">
-    <h2>下週行事曆</h2>
+  <section class="wk-sec wk-main">
+    <h2>下週大盤</h2>
+    <div id="mktHead" class="mkt-head"><p class="empty">整理中…</p></div>
+    <div class="table-box"><table class="tbl num wk-sig"><thead><tr><th class="l">依據</th><th class="l">現在</th><th>判斷</th><th>過去一年準確率</th></tr></thead><tbody id="mktSigs"></tbody></table></div>
+    <p class="note">準確率：過去一年每週用當時的資料做同樣的判斷，之後 5 個交易日加權指數真的同方向的比例（括號是次數）。只有次數 15 次以上、準確率 55% 以上的依據才算進「綜合」。猜大盤方向本來就很難，55% 已經算有參考價值。</p>
+    <p id="mktCheck" class="wk-line"></p>
+    <h3>下週大事</h3>
     <div id="calendar" class="cal"></div>
   </section>
 
+  <section class="wk-sec">
+    <h2>自選股這週什麼變了</h2>
+    <p class="note">跟上週比的轉折：體檢結論改變、跌破或站上週線支撐壓力、外資由賣轉買、被列注意或處置、掉進估價的便宜區間。</p>
+    <div id="changes" class="wk-changes"></div>
+  </section>
+
+  <section class="wk-sec">
+    <h2>本週回顧</h2>
+    <ol id="summary" class="summary"></ol>
+  </section>
   </div>
   <div id="archive" hidden></div>
 
   <footer class="foot">
-    資料來源：證交所、櫃買中心、Yahoo 財經。下週波動區間依近 20 日波動度估算，約 68% 機率落在範圍內，不是漲跌方向的預測。
+    資料來源：證交所、櫃買中心、Yahoo 財經。下週區間依加權指數近兩年的報酬與目前波動模擬，約 80% 機率落在範圍內；方向依據都附過去準確率，每週對答案。
     本報告為資料整理，不構成投資建議。
   </footer>
 </div>
