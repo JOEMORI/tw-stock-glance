@@ -1,0 +1,76 @@
+/* 隔日計畫頁：沿用 base.css / dashboard.css 的方角、細線、等寬數字風格 */
+.plan-layout { display: grid; grid-template-columns: minmax(360px, 5fr) 7fr; gap: 20px; align-items: start; }
+@media (max-width: 1000px) { .plan-layout { grid-template-columns: 1fr; } }
+.plan-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+.tbl-wrap { overflow-x: auto; }
+.scan-wrap { max-height: calc(100vh - 260px); overflow-y: auto; }
+.scan-tbl { min-width: 0; }
+.scan-tbl th { position: sticky; top: 0; background: var(--card); }
+.scan-tbl tbody tr { cursor: pointer; }
+.scan-tbl tbody tr:hover td { background: var(--hover); }
+.scan-tbl tbody tr.on td { background: var(--hover); }
+.scan-tbl td.l { white-space: normal; }
+.scan-tbl .sn { font-weight: 500; }
+.scan-tbl .tag { font-size: 12px; padding: 1px 8px; margin: 0 4px 3px 0; display: inline-block; white-space: nowrap; }
+.scan-tbl .muted { white-space: nowrap; }
+.tag.warn { border-color: #B45309; color: #B45309; }
+.tag.self { border-style: dashed; }
+#setupSeg button.tag { background: var(--card); }
+#setupSeg button.tag[aria-pressed='true'] { background: var(--ink); color: #FFF; border-color: var(--ink); }
+
+.link-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); font-size: 13px; }
+.plan-chart { height: calc(340px * var(--scale, 1)); }
+
+.plan-form { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.plan-form label { display: flex; gap: 6px; align-items: center; }
+.plan-form select, .plan-form input { min-height: 36px; padding: 0 8px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
+.plan-form input[type=number] { width: 88px; }
+.settings-panel input[type=number] { min-height: 36px; padding: 0 10px; border: 1px solid var(--pill); font: inherit; background: var(--card); }
+
+.pcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; border: 1px solid var(--line); margin-top: 14px; }
+.pcard { padding: 12px 14px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 2px; }
+.pcard .k { font-size: 12px; color: var(--muted); }
+.pcard .v { font-size: 20px; font-weight: 600; }
+.pcard .v.sm { font-size: 16px; }
+.pcard .s { font-size: 12px; color: var(--muted); }
+
+.pnote { margin: 8px 0 0; padding: 8px 12px; font-size: 13px; border-left: 3px solid var(--pill); background: var(--ground); }
+.pnote.warn { border-left-color: #B45309; }
+.pnote.err { border-left-color: var(--up); color: var(--up); }
+
+.tm-bar { display: flex; height: 22px; border: 1px solid var(--line); }
+.tm-bar span { display: block; height: 100%; }
+.tm-bar .t { background: var(--up); }
+.tm-bar .s { background: var(--down); }
+.tm-bar .n { background: #B9B5AC; }
+.tm-bar .x { background: var(--line-soft); }
+.tm-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; margin-top: 6px; }
+.tm-verdict { font-size: 20px; font-weight: 700; margin: 16px 0 2px; }
+.tm-fan { width: 100%; height: calc(240px * var(--scale, 1)); zoom: calc(1 / var(--scale, 1)); display: block; margin-top: 14px; }
+.tm-hist-wrap { max-height: 280px; overflow-y: auto; }
+
+/* 1.6：大盤體質橫幅、排序、追蹤 */
+.pulse-bar { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px 28px; align-items: center; background: var(--card); border: 1px solid var(--line); padding: 14px 20px; margin-bottom: 20px; }
+@media (max-width: 1000px) { .pulse-bar { grid-template-columns: 1fr 1fr; } }
+.pb-l { display: flex; flex-direction: column; gap: 2px; }
+.pb-lv { font-size: 22px; }
+.pb-why { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.pb-r, .pb-f { display: flex; flex-direction: column; gap: 2px; }
+.pb-f b { font-size: 18px; }
+.pb-spark { width: 160px; height: 36px; display: block; }
+.scan-tools { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.scan-tools .seg button { min-height: 30px; padding: 0 12px; font-size: 13px; }
+.track-act { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 14px; }
+#secTrack { margin-top: 20px; }
+#secTrack h3 { margin: 18px 0 6px; font-size: 15px; }
+#secTrack .tbl td.small { white-space: normal; min-width: 200px; }
+#secTrack tr.done td { color: var(--muted); }
+#secTrack .del { width: 28px; height: 28px; border: 0; background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; }
+#secTrack .del:hover { color: var(--ink); background: var(--line-soft); }
+#secTrack .tag { font-size: 12px; padding: 0 7px; margin: 0 4px 3px 0; display: inline-block; }
+.st { font-weight: 600; }
+.hold-form { border-top: 0; padding-top: 4px; margin-bottom: 8px; }
+.hold-form input[name=code] { width: 150px; }
+#trackEvents .brief-list { margin-bottom: 6px; }
+.settings-panel .check { display: flex; gap: 6px; align-items: center; }

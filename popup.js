@@ -12,6 +12,7 @@ const open = (hash = '') => chrome.tabs.create({ url: chrome.runtime.getURL('das
 document.getElementById('open').addEventListener('click', () => open());
 document.getElementById('radar').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('radar.html') }));
 document.getElementById('weekly').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') }));
+document.getElementById('plan').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('plan.html') }));
 
 async function init() {
   const { convention } = await getSettings();

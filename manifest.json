@@ -2,10 +2,31 @@
   "manifest_version": 3,
   "name": "台股收盤速覽",
   "short_name": "收盤速覽",
-  "version": "1.4.0",
-  "description": "收盤後一頁看完自選股：K 線與支撐壓力、關聯脈絡、新聞與行事曆、同業、族群強弱、估值、大戶持股、每週報告。",
-  "permissions": ["storage", "unlimitedStorage", "alarms", "notifications"],
-  "host_permissions": ["https://api.finmindtrade.com/*", "https://www.twse.com.tw/*", "https://www.tpex.org.tw/*", "https://news.google.com/*", "https://opendata.tdcc.com.tw/*", "https://openapi.twse.com.tw/*", "https://joemori.github.io/*", "https://www.ptt.cc/*"],
+  "version": "2.8.2",
+  "description": "收盤後一頁看完自選股並主動提醒：籌碼分析、隔日計畫、5 日價格範圍與持股追蹤。資料來自證交所、櫃買中心、公開資訊觀測站與 Yahoo 財經，不需要帳號或金鑰，自選股不限檔數。",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://query1.finance.yahoo.com/*",
+    "https://api.finmindtrade.com/*",
+    "https://www.twse.com.tw/*",
+    "https://www.tpex.org.tw/*",
+    "https://news.google.com/*",
+    "https://opendata.tdcc.com.tw/*",
+    "https://openapi.twse.com.tw/*",
+    "https://mopsov.twse.com.tw/*",
+    "https://mis.twse.com.tw/*",
+    "https://ic.tpex.org.tw/*",
+    "https://joemori.github.io/*",
+    "https://www.ptt.cc/*",
+    "https://fubon-ebrokerdj.fbs.com.tw/*",
+    "https://justdata.moneydj.com/*",
+    "https://jdata.yuanta.com.tw/*"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"

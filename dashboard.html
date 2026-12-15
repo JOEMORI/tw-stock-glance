@@ -23,6 +23,7 @@
       </form>
       <datalist id="stockList"></datalist>
       <div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div>
+      <a class="btn" href="plan.html" title="短線進出用：擬明天的進場、停損、目標，時光機估勝率；持股的成本與停損也在這裡設定">隔日計畫・持股</a>
       <button id="refresh" class="btn" type="button">重新整理</button>
       <details class="settings">
         <summary>設定</summary>
@@ -34,7 +35,9 @@
             </select>
           </label>
           <label class="check"><input id="setNotify" type="checkbox"> 收盤更新後若有訊號就通知我</label>
-          <label>FinMind token（選填，可提高每小時查詢上限）
+          <label class="check"><input id="setIntraday" type="checkbox"> 盤中提醒（停損、計畫價位、提醒價一定通知；跌破支撐、帶量突破、大漲大跌在勾選上一項時才通知）</label>
+          <fieldset class="set-secs"><legend>收盤速覽要顯示的區塊（取消勾選就整個隱藏，跳轉列也拿掉）</legend><div id="setSecs"></div></fieldset>
+          <label>FinMind token（選填，不填也能正常使用；填了會補齊兩年營收、三年本益比與季財報的長期歷史）
             <input id="setToken" type="text" autocomplete="off" spellcheck="false" placeholder="未填也能使用">
           </label>
           <button id="saveSettings" class="btn" type="button">儲存設定</button>
@@ -46,8 +49,19 @@
     <a href="dashboard.html" data-page="dashboard" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>自選股 K 線、訊號、籌碼</span></span></a>
     <a href="radar.html" data-page="radar"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>情報雷達</b><span>全市場公告篩選、觀察清單</span></span><span id="radarBadge" class="pg-badge"></span></a>
     <a href="weekly.html" data-page="weekly"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>本週回顧、下週行事曆</span></span><span class="pg-note">週六更新</span></a>
+    <a href="intraday.html" data-page="intraday"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中</b><span>自選股盤中、股版閒聊</span></span><span class="pg-note">09:00～13:30</span></a>
   </nav>
 
+
+  <section class="card brief" id="brief" aria-labelledby="briefH">
+    <div class="brief-head">
+      <h2 class="sec-title" id="briefH">今天要看的三件事</h2>
+      <span id="briefPulse" class="pb-inline"></span>
+      <span id="briefNote" class="muted small"></span>
+    </div>
+    <ol id="briefTop" class="brief-list brief-top"><li class="brief-empty">整理中…</li></ol>
+    <details id="briefMore" open hidden><summary id="briefMoreT"></summary><ul id="briefRest" class="brief-list"></ul></details>
+  </section>
 
   <div id="market" class="mkt num" aria-label="大盤概況"></div>
   <div id="market2" class="mkt mkt2 num" aria-label="匯率與原物料"></div>
@@ -58,7 +72,7 @@
       <div id="pills" class="pills" aria-label="切換股票"></div>
     </div>
     <div class="jump-links">
-      <button type="button" data-jump="secChart">走勢</button><button type="button" data-jump="secScore">成績單</button><button type="button" data-jump="secRel">關聯</button><button type="button" data-jump="secCal">行事曆</button><button type="button" data-jump="secPeers">同業</button><button type="button" data-jump="secFund">籌碼與基本面</button><button type="button" data-jump="secNews">公告與新聞</button><button type="button" data-jump="secSectors">族群</button><button type="button" data-jump="secScreen">強勢股</button>
+      <button type="button" data-jump="secChart">走勢</button><button type="button" data-jump="secChips">籌碼</button><button type="button" data-jump="secFund">基本面</button><button type="button" data-jump="secNews">公告與新聞</button><button type="button" data-jump="secRel">關聯與行事曆</button><button type="button" data-jump="secPeers">同業</button><button type="button" data-jump="secScore">成績單</button><button type="button" data-jump="secSectors">族群與法人</button><button type="button" data-jump="secScreen">強勢股</button>
     </div>
   </nav>
 
@@ -74,7 +88,13 @@
         <button class="btn" type="submit">新增</button>
       </form>
       <span id="addMsg" class="muted small" role="status"></span>
+      <div class="ov-tools">
+        <input id="ovFilter" type="search" placeholder="篩選自選股" aria-label="篩選自選股" hidden>
+        <select id="ovSort" aria-label="排序"><option value="att">依關注度</option><option value="pct">依漲跌幅</option><option value="add">依加入順序</option><option value="ind">依產業</option></select>
+        <div id="ovMode" class="seg ov-mode" role="group" aria-label="顯示方式"><button type="button" data-m="mini" aria-pressed="true">精簡</button><button type="button" data-m="full" aria-pressed="false">詳細</button></div>
+      </div>
       <ul id="ovList" class="ov-list"></ul>
+      <datalist id="clsCats"></datalist>
       <p class="muted small side-note">只列今天新發生的訊號</p>
       <div class="side-cal side-obs" id="obsWrap" hidden>
         <h3 class="side-sub">觀察清單</h3>
@@ -115,17 +135,17 @@
         <div id="cmpLegend" class="legend num"></div>
         <div class="chart-wrap"><div id="chart" class="chart"></div><div id="lvTags" class="lv-tags" aria-hidden="true"></div></div>
         <p id="chartNote" class="note"></p>
-        <div class="levels">
-          <div class="level"><span class="muted small">上方壓力</span><b id="lvRes" class="num">–</b><span id="lvRes2" class="muted small num"></span></div>
-          <div class="level"><span class="muted small">下方支撐</span><b id="lvSup" class="num">–</b><span id="lvSup2" class="muted small num"></span></div>
-          <div class="level"><span class="muted small">最近突破／跌破</span><b id="lvSig" class="num">–</b></div>
-        </div>
-        <div id="ladder" class="ladder"></div>
-        <ul id="highlights" class="highlights"></ul>
-        <div class="sig-row"><span class="muted small">今日新訊號</span><div id="signals" class="tags"></div></div>
-        <div class="sig-row"><span class="muted small">持續狀態</span><div id="states" class="tags"></div></div>
-        <div id="sigHist" class="sig-hist"></div>
-        <div id="review" class="review"></div>
+        <section id="entryBox" class="entry" aria-label="進場體檢">
+          <div id="entryHead" class="entry-head"></div>
+          <div class="entry-grid">
+            <div id="entryChecks" class="entry-checks"></div>
+            <div class="entry-side"><div id="entryPrices" class="entry-prices"></div><div id="ladder" class="ladder"></div></div>
+          </div>
+          <div id="sigBox" class="sig-box"></div>
+          <details id="moreBox" class="more-box">
+            <summary>更多：這套規則的歷史回測、接下來 5 天、多因子排名、價位提醒</summary>
+          <div id="entryBt" class="entry-bt"></div>
+          <div id="fcBox"></div>
         <form id="alertForm" class="alert-form">
           <span class="muted small">價位提醒</span>
           <label>收盤高於 <input id="alertAbove" type="number" step="0.01" min="0" inputmode="decimal"></label>
@@ -134,23 +154,55 @@
           <button id="alertClear" class="btn" type="button">清除</button>
           <span id="alertMsg" class="muted small" role="status"></span>
         </form>
+          </details>
+        </section>
       </section>
 
-      <section class="card" id="secScore">
-        <div class="row-between"><h3>指標成績單：哪些指標在你的股票上比較準</h3><div id="scoreSeg" class="seg" role="group" aria-label="範圍"><button type="button" data-v="all" aria-pressed="true">全部自選股</button><button type="button" data-v="cur" aria-pressed="false">本股</button></div></div>
-        <p id="scoreNote" class="muted small"></p>
-        <div class="tbl-wrap"><table class="tbl num score-tbl"><thead><tr><th class="l">指標</th><th>記錄次數</th><th>1 日後</th><th>5 日後</th><th>20 日後</th><th>5 日平均報酬</th><th>近 60 天</th><th>大盤漲日</th><th>大盤跌日</th><th id="scoreBtH">兩年回測</th><th class="l">評語</th></tr></thead><tbody id="scoreBody"></tbody></table></div>
-        <p class="muted small">每天收盤自動記下當時出現的指標，之後看 1、5、20 個交易日後股價方向是否和指標相同（漲跌 0.3% 以內算沒方向）。5 日後達 20 次才給評語：55% 以上「可參考」、45% 以下「不準」，其餘「沒有方向」。「近 60 天」和全部期間差 15 個百分點以上會標出變好或變差。「兩年回測」是用歷史股價回推的參考值，只有技術訊號才有。</p>
+      <section class="card" id="secChips">
+        <div class="row-between">
+          <h3>籌碼分析</h3>
+          <div id="chipSeg" class="seg" role="group" aria-label="籌碼分類"><button type="button" data-v="inst" aria-pressed="true">法人</button><button type="button" data-v="margin" aria-pressed="false">信用交易</button><button type="button" data-v="broker" aria-pressed="false">分點</button><button type="button" data-v="big" aria-pressed="false">大戶</button></div>
+        </div>
+        <div id="chipSum" class="chip-sum"></div>
+        <div id="chipBody" class="chip-body"></div>
+      </section>
+
+      <section class="card fund" id="secFund">
+        <div class="row-between"><h3>基本面</h3><span id="fundNote" class="muted small"></span></div>
+        <p id="fundSum" class="fund-sum"></p>
+        <div class="fund-grid">
+          <div class="fund-col">
+            <div class="row-between"><h4>季財報</h4><span id="finDate" class="muted small num"></span></div>
+            <div id="financials"></div>
+          </div>
+          <div class="fund-col">
+            <div class="row-between"><h4>估值位置</h4><span id="valSpan" class="muted small"></span></div>
+            <div id="valuation"></div>
+          </div>
+          <div class="fund-col">
+            <div class="row-between"><h4>月營收</h4><span id="revYoy" class="num small"></span></div>
+            <div id="revBars" class="rev"></div>
+            <div class="row-between muted small num"><span id="revFrom"></span><span id="revTo"></span></div>
+            <div id="revNums"></div>
+            <span id="revNote" class="muted small"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="secNews">
+        <div class="row-between"><h3>公司公告（重大訊息）</h3><span class="muted small">證交所、櫃買中心公布，近 45 天</span></div>
+        <ul id="anns" class="anns"></ul>
+        <div class="row-between" style="margin-top:18px"><h3>近期新聞</h3><div id="newsSeg" class="seg" role="group" aria-label="新聞範圍"><button type="button" data-v="cur" aria-pressed="true">本股</button><button type="button" data-v="rel" aria-pressed="false">關聯公司</button><button type="button" data-v="all" aria-pressed="false">全部自選股</button></div></div>
+        <p id="newsNote" class="muted small"></p>
+        <ul id="news" class="news"></ul>
       </section>
       <section class="card" id="secRel">
         <div class="row-between">
-          <h3>關聯脈絡</h3>
+          <h3>關聯脈絡與行事曆</h3>
           <span class="muted small">美股為前一晚收盤 · 相關係數為近 60 日報酬，括號內是一週前</span>
         </div>
         <div id="relations" class="rel-grid"></div>
         <p id="relNote" class="note"></p>
-        <div class="rel-news-head"><h3>關聯新聞</h3><span class="muted small">近 10 天標題直接提到關聯公司的新聞</span></div>
-        <ul id="relNews" class="news"></ul>
         <details class="rel-add">
           <summary>新增關聯對象</summary>
           <form id="relForm" class="rel-form">
@@ -165,11 +217,9 @@
           </form>
           <p id="relMsg" class="note" role="status"></p>
         </details>
-      </section>
-
-      <section class="card" id="secCal">
+        <div class="rel-cal" id="secCal">
         <div class="row-between">
-          <h3>關聯行事曆</h3>
+          <h3>行事曆</h3>
           <span class="muted small">本股與關聯公司未來 45 天的事件</span>
         </div>
         <div id="calendar" class="cal-list"></div>
@@ -183,6 +233,7 @@
             <button class="btn" type="submit">加入</button>
           </form>
         </details>
+        </div>
       </section>
 
       <section class="card" id="secPeers">
@@ -193,65 +244,53 @@
         <span id="peerNote" class="muted small"></span>
         <div class="table-box scroll-box">
           <table class="tbl num">
-            <thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th><th>相關</th></tr></thead>
+            <thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th><th>本益比</th><th title="最新一個月營收對去年同月">營收年增</th><th title="今年累計 EPS 對去年同期">EPS 年增</th><th>相關</th></tr></thead>
             <tbody id="peers"></tbody>
           </table>
         </div>
         
       </section>
 
-      <div class="grid" id="secFund">
-        <section class="card">
-          <div class="row-between"><h3>三大法人 近 10 日（張）</h3><span id="instToday" class="num small"></span></div>
-          <div id="instBars" class="bars"></div>
-          <div id="instSum"></div>
-        </section>
-        <section class="card">
-          <h3>融資融券</h3>
-          <div id="margin"></div>
-        </section>
-        <section class="card">
-          <div class="row-between"><h3>季財報</h3><span id="finDate" class="muted small num"></span></div>
-          <div id="financials"></div>
-        </section>
-        <section class="card">
-          <div class="row-between"><h3>估值位置</h3><span class="muted small">近三年區間</span></div>
-          <div id="valuation"></div>
-        </section>
-        <section class="card">
-          <div class="row-between"><h3>大戶持股</h3><span id="shDate" class="muted small num"></span></div>
-          <div id="shareholding"></div>
-        </section>
-        <section class="card">
-          <div class="row-between"><h3>月營收 近 12 個月</h3><span id="revYoy" class="num small"></span></div>
-          <div id="revBars" class="rev"></div>
-          <div class="row-between muted small num"><span id="revFrom"></span><span id="revTo"></span></div>
-          <span id="revNote" class="muted small"></span>
-        </section>
-      </div>
-
-      <section class="card" id="secNews">
-        <div class="row-between"><h3>公司公告（重大訊息）</h3><span class="muted small">證交所、櫃買中心公布，近 45 天</span></div>
-        <ul id="anns" class="anns"></ul>
-        <div class="row-between" style="margin-top:18px"><h3>近期新聞</h3><div id="newsSeg" class="seg" role="group" aria-label="新聞範圍"><button type="button" data-v="cur" aria-pressed="true">本股</button><button type="button" data-v="all" aria-pressed="false">全部自選股</button></div></div>
-        <p id="newsNote" class="muted small"></p>
-        <ul id="news" class="news"></ul>
+      <section class="card" id="secScore">
+        <div class="row-between">
+          <h3>成績單：哪些訊號和模型在你的股票上比較準</h3>
+          <div class="score-tools">
+            <div id="scoreTab" class="seg" role="group" aria-label="成績單分類"><button type="button" data-v="ind" aria-pressed="true">指標</button><button type="button" data-v="pred" aria-pressed="false">預測模型</button><button type="button" data-v="rev" aria-pressed="false">本股最近提醒</button></div>
+            <div id="scoreSeg" class="seg" role="group" aria-label="範圍"><button type="button" data-v="all" aria-pressed="true">全部自選股</button><button type="button" data-v="cur" aria-pressed="false">本股</button></div>
+          </div>
+        </div>
+        <div id="scoreInd">
+          <p id="scoreNote" class="muted small"></p>
+          <div class="tbl-wrap"><table class="tbl num score-tbl"><thead><tr><th class="l">指標</th><th>記錄次數</th><th>1 日後</th><th>5 日後</th><th>20 日後</th><th>5 日平均報酬</th><th>近 60 天</th><th>大盤漲日</th><th>大盤跌日</th><th id="scoreBtH">兩年回測</th><th class="l">評語</th></tr></thead><tbody id="scoreBody"></tbody></table></div>
+          <p class="muted small">每天收盤自動記下當時出現的指標（技術、籌碼、營收、強度），之後看 1、5、20 個交易日後股價方向是否和指標相同（漲跌 0.3% 以內算沒方向）。5 日後達 20 次才給評語：55% 以上「可參考」、45% 以下「不準」，其餘「沒有方向」。「近 60 天」和全部期間差 15 個百分點以上會標出變好或變差。「兩年回測」是用本股歷史股價回推的參考值，只有技術訊號才有，今日訊號旁的「歷史 N% 準」就是這個數字。</p>
+        </div>
+        <div id="scorePred" hidden>
+          <p id="predNote" class="muted small"></p>
+          <div class="tbl-wrap"><table class="tbl num score-tbl"><thead><tr><th class="l">模型</th><th>已對答案</th><th>等待中</th><th><span class="term" title="1 減 Brier ÷ 0.25。0 代表和永遠猜 50% 一樣，大於 0 才比擲硬幣準">方向技巧</span></th><th><span class="term" title="機率 60% 以上或 40% 以下的明確判斷，猜對方向的比例">明確判斷命中</span></th><th><span class="term" title="實際結果落在 50% 區間內的比例，應該接近 50%">50% 區間</span></th><th><span class="term" title="實際結果落在 80% 區間內的比例，應該接近 80%">80% 區間</span></th><th class="l">評語</th></tr></thead><tbody id="predBody"></tbody></table></div>
+          <p class="muted small">每天收盤記下各模型對自選股與持股的預測，到期後（5 日；多因子 20 日）用實際還原收盤對答案。方向類滿 30 筆、技巧大於 0.02 才算「比擲硬幣準」，之後才會出現在「今天要看的三件事」。多因子比較 80 分以上與 20 分以下兩組的 20 日超額報酬。</p>
+        </div>
+        <div id="scoreRev" hidden><div id="review" class="review"></div></div>
       </section>
+
     </main>
   </div>
 
   <section class="card" id="secSectors">
     <div class="row-between">
       <div>
-        <h2 class="sec-title">族群強弱</h2>
+        <h2 class="sec-title">族群與法人</h2>
         <span id="secNote" class="muted small"></span>
       </div>
       <div class="row-gap">
+        <div id="secTab" class="seg" role="group" aria-label="檢視"></div>
         <div id="secMode" class="seg" role="group" aria-label="族群分類"></div>
-        <div id="secPeriod" class="seg" role="group" aria-label="排名期間"></div>
+        <div id="flowWho" class="seg" role="group" aria-label="法人"></div>
+        <div id="secPeriod" class="seg" role="group" aria-label="期間"></div>
       </div>
     </div>
-    <div class="sec-body">
+    <div id="flowBody" class="flow-body" hidden></div>
+    <p id="flowFoot" class="note" hidden>金額是買賣超張數乘以當天收盤價，資料來自證交所、櫃買中心每天公布的三大法人買賣超，不代表後續漲跌，也不構成投資建議。</p>
+    <div class="sec-body" id="secPrice">
       <div id="secList" class="sec-list"></div>
       <div class="sec-members">
         <h3 id="secSelName"></h3>
@@ -279,7 +318,7 @@
   </section>
 
   <footer class="foot">
-    資料來源：FinMind（整理自證交所、櫃買中心、公開資訊觀測站）。K 線圖使用 TradingView Lightweight Charts。
+    資料來源：證交所、櫃買中心（法人、融資融券、本益比、營收、財報）、Yahoo 財經（股價與除息）、Google 新聞。不需要任何帳號或金鑰。K 線圖使用 TradingView Lightweight Charts。
     壓力、支撐與訊號為公式計算結果，僅供參考，不構成投資建議。
   </footer>
 </div>

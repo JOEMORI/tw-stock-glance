@@ -56,3 +56,10 @@ a:hover { color: var(--muted); }
 .scale-seg button { min-width: 40px; min-height: 36px; border: 0; background: var(--card); font-weight: 700; cursor: pointer; line-height: 1; }
 .scale-seg button + button { border-left: 1px solid var(--pill); }
 .scale-seg button[aria-pressed='true'] { background: var(--ink); color: #FFF; }
+
+/* 處置股、注意股：用琥珀色，跟漲跌的紅綠分開 */
+:root { --warn: #B45309; }
+.ov-warn, .warn-tag { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 10.5px; font-weight: 600; line-height: 1.6; border: 1px solid var(--warn); border-radius: 3px; color: var(--warn); vertical-align: 1px; white-space: nowrap; }
+.ov-warn.disp, .warn-tag.disp { background: var(--warn); color: #fff; }
+.ov-warn-line { font-size: 12px; line-height: 1.55; color: var(--ink); border-left: 3px solid var(--warn); padding: 2px 0 2px 8px; margin: 2px 0; }
+.ov-warn-line.note { border-left-style: dashed; }

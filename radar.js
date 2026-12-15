@@ -11,11 +11,13 @@ import { THEMES } from './lib/sectors.js';
 import { googleNews } from './lib/gnews.js';
 import { CATS, buildIntel, fetchInsider, impactText } from './lib/intel.js';
 import { $, esc, fmtP, sPct, tone, md } from './lib/format.js';
-import { loadThemes, stageHTML, moversHTML, clustersHTML, validHTML, howHTML } from './lib/theme-ui.js';
+import { loadThemes, stageHTML, moversHTML, clustersHTML, gapsHTML, validHTML, howHTML } from './lib/theme-ui.js';
 import { THEME_DEFS } from './lib/themes.js';
 import { pttThemes } from './lib/ptt.js';
 import { whisperWatch } from './lib/whisper.js';
 import { SKIP_INDUSTRY } from './lib/sectors.js';
+import { rotation, rsRanks, QUAD, quadOf, themeGaps } from './lib/pulse.js';
+import { loadBuiltin, fineAll } from './lib/classify.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -263,13 +265,18 @@ $('refresh').addEventListener('click', async () => {
 const trLink = (id, name) => `<button type="button" class="nm linklike" data-open="${id}">${esc(name)}</button>`;
 async function renderThemes() {
   const d = state.themes;
-  if (!d) { $('trBody').innerHTML = '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>'; return; }
+  if (!d) {
+    // 新族群的本機部分不需要 GitHub 的資料
+    const local = state.trTab === 'clusters' ? gapsHTML(gapsNow(), state.info, trLink) : '';
+    $('trBody').innerHTML = local || '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
+    return;
+  }
   $('trNote').textContent = `資料日期 ${md(d.date)} · 更新於 ${new Date(d.builtAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   const themeOf = (id) => THEME_DEFS.find((t) => t.ids.includes(id))?.name;
   const industryOf = (id) => (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c));
   const tab = state.trTab || 'stage';
   const open = [...$('trBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
-  $('trBody').innerHTML = tab === 'movers' ? moversHTML(d, state.info, trLink, themeOf, industryOf) : tab === 'clusters' ? clustersHTML(d, state.info, trLink) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
+  $('trBody').innerHTML = tab === 'movers' ? moversHTML(d, state.info, trLink, themeOf, industryOf) : tab === 'clusters' ? clustersHTML(d, state.info, trLink, gapsNow()) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
   $('trBody').querySelectorAll('details[data-key]').forEach((x) => { if (open.includes(x.dataset.key)) x.open = true; });
   if (tab === 'stage' && state.ptt === undefined) loadPtt();
 }
@@ -356,6 +363,42 @@ function renderWatch() {
   $('wwBody').innerHTML = `<ul class="ww-list">${w.top.map(row).join('')}</ul><p class="muted small ww-v">${vNote}</p>`;
 }
 
+
+// ---------- 題材清單沒有的強勢族群 ----------
+function gapsNow() {
+  const m = state.market;
+  if (!m || m.dates.length < 21 || !state.fine) return [];
+  if (state.gaps?.date === m.dates.at(-1)) return state.gaps.list;
+  const covered = new Set([...THEME_DEFS.flatMap((t) => t.ids), ...THEMES.flatMap((t) => t.ids)]);
+  let list = [];
+  try { list = themeGaps(m, covered, (id) => state.fine[id]); } catch (e) { /* 資料不足 */ }
+  state.gaps = { date: m.dates.at(-1), list };
+  return list;
+}
+
+// ---------- 題材輪動（四象限） ----------
+const QCOL = { lead: '--up', weak: '--ma1', lag: '--down', improve: '--ma2' };
+function renderRotation() {
+  const m = state.market;
+  if (!m || m.dates.length < 30) { $('rotList').innerHTML = '<p class="empty">全市場行情下載中，完成後才會出現。</p>'; return; }
+  let rot, rs;
+  try { rot = rotation(m, THEMES); rs = rsRanks(m); } catch (e) { $('rotList').innerHTML = `<p class="empty">計算失敗：${esc(e.message)}</p>`; return; }
+  state.rot = rot;
+  $('rotNote').textContent = `資料日期 ${md(m.dates.at(-1))}・${rot.length} 個題材`;
+  const gp = gapsNow();
+  $('rotGap').hidden = !gp.length;
+  $('rotGap').innerHTML = gp.length ? `題材清單之外，最近也很強的族群：${gp.slice(0, 4).map((g) => `<b>${esc(g.cat)}</b>（${g.members.length} 檔）`).join('、')}。<button type="button" class="link-btn" data-gaps>看是哪些股票</button>` : '';
+  // 一個題材一行：剛換狀態的排前面，其次依「領先、改善、轉弱、落後」與近 20 日超額報酬
+  const RANK = { lead: 0, improve: 1, weak: 2, lag: 3 };
+  const was = (t) => (t.trail?.length ? quadOf(t.trail[0].L, t.trail[0].M) : null);
+  const rows = rot.map((t) => ({ t, before: was(t) })).sort((a, b) => ((b.before && b.before !== b.t.quad) - (a.before && a.before !== a.t.quad)) || RANK[a.t.quad] - RANK[b.t.quad] || (b.t.ex20 ?? 0) - (a.t.ex20 ?? 0));
+  const chip = (q) => `<span class="rot-s" style="--c:var(${QCOL[q]})">${QUAD[q].label}</span>`;
+  $('rotList').innerHTML = rows.map(({ t, before }) => {
+    const top = t.ids.filter((id) => rs[id]).sort((a, b) => rs[b].rs - rs[a].rs).slice(0, 3);
+    const moved = before && before !== t.quad;
+    return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${esc(t.name)}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、') || '–'}</td></tr>`;
+  }).join('');
+}
 async function init() {
   loadThemes(async (u) => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { state.themes = d; renderThemes(); if (state.ww && !state.ww.err) loadWatch(); });
   const { convention } = await getSettings();
@@ -365,9 +408,18 @@ async function init() {
   renderThemes();
   $('stockList').innerHTML = Object.keys(state.info).filter((id) => /^\d{4}$/.test(id)).map((id) => `<option value="${id} ${esc(state.info[id].name)}"></option>`).join('');
   state.market = await readMarket();
+  try { await loadBuiltin(); state.fine = fineAll((await chrome.storage.sync.get('clsOverride')).clsOverride || {}); } catch (e) { state.fine = null; }
+  renderRotation();
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; build(); } }).catch(() => {});
+  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); } }).catch(() => {});
 }
 init();
+
+// 題材輪動下方的提示：跳到題材雷達的「可能的新族群」
+$('rotGap').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-gaps]')) return;
+  $('trTabs').querySelector('[data-tr="clusters"]')?.click();
+  $('trTabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
