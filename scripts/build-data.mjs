@@ -37,6 +37,26 @@ const confs = await step('法說會', () => collectConferences({ force: true }))
 const exr = await step('除權息預告', () => collectExRights({ force: true }));
 const sh = await step('集保大戶', () => loadShareholding());
 
+// 美股財報日（Nasdaq / Zacks）：台股供應鏈相關的大型科技股與關聯公司裡的美股
+const { US_BIG, parseNasdaqEarnings } = await import('../lib/macro.js');
+const { BUILTIN: RELATIONS } = await import('../lib/relations.js').catch(() => ({}));
+await step('美股財報日', async () => {
+  const names = { ...US_BIG };
+  try { for (const list of Object.values(RELATIONS || {})) for (const e of list) if (e.kind === 'us' && /^[A-Z.]{1,6}$/.test(e.id) && !/ETF/.test(e.name)) names[e.id] ??= e.name; } catch (e) { /* 關聯表格式不同就只用內建清單 */ }
+  const rows = [];
+  for (const id of Object.keys(names)) {
+    try {
+      const r = await fetch(`https://api.nasdaq.com/api/analyst/${id}/earnings-date`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } });
+      const x = r.ok ? parseNasdaqEarnings(await r.json()) : null;
+      if (x) rows.push({ id, name: names[id], ...x });
+    } catch (e) { /* 單檔失敗略過 */ }
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+  if (!rows.length) throw new Error('一檔都沒抓到');
+  write('earnings-us.json', { updated: new Date().toISOString(), src: 'Nasdaq（Zacks）', rows });
+  return rows.length;
+});
+
 // 每檔近 20 日走勢（側欄迷你走勢、族群、漲跌拆解用）：只輸出收盤與報酬，縮小檔案
 const closes = {};
 if (market?.dates?.length) {

@@ -1,5 +1,10 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-15　v3.0.3 國際行事曆
+- lib/macro.js：FOMC（federalreserve.gov 2026-11-12 修訂：12 月會議提前到 11/16–17，10/26–27 不做決議）、BLS CPI 與 Employment Situation、BOJ 2027、CBC 115 年 12/17（116 年未公布）、NYSE 休市。Fed 事件放在決議日，註明台灣隔天凌晨。
+- 財報日：api.nasdaq.com/api/analyst/<sym>/earnings-date 不用金鑰，reportText 解析日期與盤前盤後；Zacks 未提供時回 null（如 NVDA）。Yahoo quote 已要求驗證，不用。scripts/build-data.mjs 每晚寫 data/earnings-us.json，插件快取 6 小時。
+- calendar.js：關聯的美股若 relations.js 已有 20 天內的官方財報日，不再加預估日。
+
 ## 2026-12-15　v3.0.2 週報改版
 - 使用者：週報應該以預測下週為主，本週為輔；不要作戰清單，不要損益（輸入成本怕外洩）；加「什麼變了」。
 - lib/weekahead.js：weekAhead 用 baseForecast 對加權指數算 80% 區間；方向依據 trend（MA20/MA60）、analog（相似走勢 pUp）、breadth、foreign（±300 億），hitRate 每 5 日回測一次，leanOf 只計 n≥15、rate≥0.55 的依據。猜大盤方向準確率通常在 50–60%，所以頁面直接顯示每個依據的準確率，不包裝成「預測」。
