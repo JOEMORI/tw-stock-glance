@@ -1,5 +1,10 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-15　v3.0.5 併入外部穩定性改版
+- 使用者上傳另一個 AI 改的版本（基於 3.0.2）。逐檔比對：21 個檔案只把 fetch 換成 lib/net.js 的 fetchWithTimeout（加 import），沒有其他邏輯變動，用 3-way patch 套進 3.0.4，沒有衝突。另有 tests/net.test.mjs、package.json 的 npm test。
+- 不併 storage.js 的分片：sync 單項上限 8 KB 約可放一千多檔代號，現況用不到；setWatchlist 會 remove 舊 'watchlist' 鍵，同步帳號下舊版插件會退回預設清單。
+- macro.js 的 loadUsEarnings 與 build-data 的 Nasdaq 請求也改用 fetchWithTimeout。
+
 ## 2026-12-15　v3.0.4
 - 使用者：三件事下方的「其他」不要自動打開，太長。briefMore 拿掉 open（2.8.2 全展開時加的），summary 做成有框的按鈕，展開／收起文字隨狀態切換。
 

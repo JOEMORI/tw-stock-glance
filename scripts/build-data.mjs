@@ -39,6 +39,7 @@ const sh = await step('集保大戶', () => loadShareholding());
 
 // 美股財報日（Nasdaq / Zacks）：台股供應鏈相關的大型科技股與關聯公司裡的美股
 const { US_BIG, parseNasdaqEarnings } = await import('../lib/macro.js');
+const { fetchWithTimeout } = await import('../lib/net.js');
 const { BUILTIN: RELATIONS } = await import('../lib/relations.js').catch(() => ({}));
 await step('美股財報日', async () => {
   const names = { ...US_BIG };
@@ -46,7 +47,7 @@ await step('美股財報日', async () => {
   const rows = [];
   for (const id of Object.keys(names)) {
     try {
-      const r = await fetch(`https://api.nasdaq.com/api/analyst/${id}/earnings-date`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } });
+      const r = await fetchWithTimeout(`https://api.nasdaq.com/api/analyst/${id}/earnings-date`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } }, 15_000);
       const x = r.ok ? parseNasdaqEarnings(await r.json()) : null;
       if (x) rows.push({ id, name: names[id], ...x });
     } catch (e) { /* 單檔失敗略過 */ }

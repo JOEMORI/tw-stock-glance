@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../lib/net.js';
 // 台股收盤速覽：iPhone 網頁版（加到主畫面使用）
 // 個股資料直接向 FinMind 查（允許跨網域）；證交所開放資料、櫃買、集保等由 GitHub Actions 每天整理成 data/*.json。
 // 自選股、觀察清單、設定都只存在這支手機（localStorage），不會上傳。
@@ -31,7 +32,7 @@ document.querySelector('.fs').addEventListener('click', (e) => { const b = e.tar
 
 // ---------- 資料 ----------
 async function getJSON(url) {
-  const r = await fetch(url, { cache: 'no-cache' });
+  const r = await fetchWithTimeout(url, { cache: 'no-cache' }, 12_000);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
