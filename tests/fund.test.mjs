@@ -11,7 +11,7 @@ const fx = (f) => fs.readFileSync(new URL('./fixtures/' + f, import.meta.url));
 const bf = await import('../lib/backfill.js');
 const { financialsOf, revenueOf } = await import('../lib/exchange.js');
 const { valuation, quarterly, epsYears } = await import('../lib/indicators.js');
-const { fundCheck } = await import('../lib/fund.js');
+const { fundCheck, valuePrices } = await import('../lib/fund.js');
 const { entryCheck } = await import('../lib/entry.js');
 
 let passed = 0, failed = 0;
@@ -176,6 +176,24 @@ await test('fundSnapshot：最新本益比、最新月營收年增、今年累�
   assert.ok(Math.abs(s['2330'].epsYoy - ((49.33 - 30) / 30) * 100) < 1e-9);
   assert.deepEqual(s['9999'], { pe: null, revYoy: null, revYm: null, epsYoy: null, epsSpan: null });
   assert.ok((await revenueOf('1101')).length >= 3, '補進來的月營收讀得到（含上月、去年同月）');
+});
+
+
+await test('本益比河流圖估價：近四季 EPS × 近三年本益比位置；虧損改用淨值比；營收成長另算一組', () => {
+  const val = { per: { cur: 20, q1: 15, med: 18, q3: 22, years: 3 }, pbr: { cur: 2, q1: 1.5, med: 1.8, q3: 2.4, years: 3 } };
+  const v = valuePrices({ close: 100, eps4: 5, val, revYoy: 20 });
+  assert.equal(v.how, 'per');
+  assert.deepEqual([v.cheap, v.fair, v.rich], [75, 90, 110]);
+  assert.equal(v.zone, '合理偏高');
+  assert.ok(Math.abs(v.vsFair + 10) < 1e-9);
+  assert.ok(Math.abs(v.growth.fair - 108) < 1e-9);
+  assert.equal(valuePrices({ close: 100, eps4: 5, val, revYoy: 5 }).growth, undefined);
+  const loss = valuePrices({ close: 100, eps4: -1, val: { per: { loss: true }, pbr: val.pbr } });
+  assert.equal(loss.how, 'pbr');
+  assert.ok(Math.abs(loss.fair - 90) < 1e-9); // 每股淨值 50 × 1.8
+  assert.equal(valuePrices({ close: 100, eps4: 1, val: { per: val.per } }), null); // 本益比 100 倍、沒有淨值比
+  assert.ok(valuePrices({ close: 100, eps4: 5, val, industry: '航運業' }).cyclical);
+  assert.ok(Math.abs(valuePrices({ close: 100, eps4: 5, val, revYoy: 120 }).growth.g - 50) < 1e-9);
 });
 
 console.log(`\n${passed} 通過，${failed} 失敗`);

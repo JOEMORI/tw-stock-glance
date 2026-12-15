@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { tickSize, roundTick, addTicks, limits, fee, tax, sizePosition } from '../lib/twrules.js';
 import { findSetups, closesFromMarket, scanMarket, makePlan, defaultStop, MIN_BARS } from '../lib/nextday.js';
 import { runPlan, makeBar, simulate, history, rng } from '../lib/timemachine.js';
+import { priceCheck } from '../lib/entry.js';
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -172,6 +173,32 @@ test('歷史回測只算出現同型態的日子', () => {
     const i = wb.findIndex((b) => b.time === r.date);
     assert.ok(i >= MIN_BARS - 1 && findSetups(wb.slice(0, i + 1).map((b) => b.close)).tags.includes('breakout_20d'));
   }
+});
+
+
+console.log('跟進場體檢同一組價位');
+test('計畫用體檢的買點、停損、目標；買點在收盤下方就是等拉回的限價單', () => {
+  // 先漲到 130 再拉回到 122 附近：多頭、有支撐
+  const cl = [];
+  for (let i = 0; i < 80; i++) cl.push(100 + i * 0.4);
+  for (let i = 0; i < 10; i++) cl.push(132 - i * 0.9);
+  const bars = candles(cl.map((c) => roundTick(c, 'near')));
+  const ck = priceCheck(bars);
+  assert.ok(ck && ck.stop < ck.entry);
+  const p = makePlan(bars, { entry: 'check', stop: 'check', target: 'check', check: ck });
+  assert.ok(p.ok, (p.errors || []).join());
+  assert.strictEqual(p.entry, roundTick(ck.entry, 'up'));
+  assert.strictEqual(p.stop, ck.stop);
+  assert.strictEqual(p.entryMode, p.entry < bars.at(-1).close ? 'limit' : 'breakout');
+  if (ck.target > p.entry) assert.strictEqual(p.target, ck.target);
+  assert.ok(!makePlan(bars, { entry: 'check', stop: 'check' }).ok); // 沒給體檢結果
+});
+test('拉回限價單：隔天低點碰到才成交，開在停損下不進場', () => {
+  const plan = { entry: 100, entryMode: 'limit', stop: 95, target: 110, risk: 5, holdDays: 3 };
+  assert.strictEqual(runPlan(plan, [{ open: 103, high: 104, low: 101, close: 102 }]).outcome, 'no_entry');
+  assert.strictEqual(runPlan(plan, [{ open: 103, high: 104, low: 99, close: 102 }, { open: 103, high: 111, low: 102, close: 110 }]).fill, 100);
+  assert.strictEqual(runPlan(plan, [{ open: 98, high: 104, low: 97, close: 102 }, { open: 103, high: 111, low: 102, close: 110 }]).fill, 98);
+  assert.strictEqual(runPlan(plan, [{ open: 94, high: 96, low: 93, close: 95 }]).outcome, 'no_entry');
 });
 
 console.log(`\n${passed} 通過，${failed} 失敗`);

@@ -544,3 +544,23 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .flow-h:first-child { padding-top: 0; }
 .flow-side { display: inline-flex; margin: 0 0 10px; }
 .flow-tbl td.l.small { white-space: nowrap; }
+
+/* 個股分頁 */
+#main > section.tab-off { display: none; }
+.tabs { gap: 0; border: 1px solid var(--line); background: var(--card); }
+.tabs button { border-radius: 0; min-height: 36px; padding: 0 16px; font-size: 14px; color: var(--muted); }
+.tabs button + button { border-left: 1px solid var(--line); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--card); }
+.tabs button[aria-selected="true"]:hover { background: var(--ink); color: var(--card); }
+/* 重點數字 */
+.key-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0; border-top: 1px dashed var(--line); margin-top: 2px; }
+.key-nums:empty { display: none; }
+/* 估價 */
+.val-price { margin: 6px 0 14px; padding: 12px 14px; border: 1px solid var(--line); background: var(--ground); }
+.val-price:empty { display: none; }
+.val-price h4 { margin: 0; }
+.vp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 10px 0 6px; }
+.vp { display: flex; flex-direction: column; gap: 2px; }
+.vp b { font-size: 20px; }
+.warn-note { border-left: 3px solid var(--warn); padding-left: 8px; }
+.entry-plan { margin: 10px 0 0; font-size: 13px; }

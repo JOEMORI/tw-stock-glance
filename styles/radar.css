@@ -122,3 +122,15 @@
 .rot-gap { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--ma1); background: color-mix(in srgb, var(--ma1) 6%, transparent); line-height: 1.6; }
 .rot-gap .link-btn { background: none; border: 0; padding: 0; margin-left: 4px; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .tr-sub { margin: 16px 0 4px; font-size: 14px; }
+.scan-wrap { max-height: calc(100vh - 260px); overflow-y: auto; }
+.scan-tbl { min-width: 0; }
+.scan-tbl th { position: sticky; top: 0; background: var(--card); }
+.scan-tbl tbody tr { cursor: pointer; }
+.scan-tbl tbody tr:hover td { background: var(--hover); }
+.scan-tbl tbody tr.on td { background: var(--hover); }
+.scan-tbl td.l { white-space: normal; }
+.scan-tbl .sn { font-weight: 500; }
+.scan-tbl .tag { font-size: 12px; padding: 1px 8px; margin: 0 4px 3px 0; display: inline-block; white-space: nowrap; }
+.scan-tbl .muted { white-space: nowrap; }
+.scan-tbl .sn { color: var(--ink); }
+#secPick [data-pk-panel] { margin-top: 12px; }

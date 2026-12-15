@@ -12,10 +12,12 @@ import { $, esc, fmtP, fmtInt, sPct, tone, palette, md } from './lib/format.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { sizePosition, roundTrip, DEFAULT_COSTS } from './lib/twrules.js';
 import { SETUPS, LABEL, scanMarket, findSetups, makePlan, defaultStop, ENTRY_MODES, MIN_BARS } from './lib/nextday.js';
+import { priceCheck } from './lib/entry.js';
 import { simulate, history } from './lib/timemachine.js';
 import { pulseOf, REGIME } from './lib/pulse.js';
 import { volScale, gapRisk, baseForecast } from './lib/forecast.js';
-import { getModels, factorTrusted } from './lib/predict.js';
+import { getModels } from './lib/predict.js';
+import { scanRows } from './lib/scan-ui.js';
 import { THEMES } from './lib/sectors.js';
 import { savePlan, removePlan, getHoldings, setHoldings, getPlanLog, evaluateAll, planStats, PLAN_STATE, CLOSED } from './lib/tracking.js';
 
@@ -57,43 +59,17 @@ function runScan() {
   renderPulse();
   if (S.cur) renderPlan();
   const c = S.scan.counts;
-  $('scanNote').textContent = `${S.scan.date}・${c.liquid} 檔成交值達標，${c.hits} 檔出現型態`;
+  $('scanNote').textContent = `${S.scan.date}・全市場 ${c.hits} 檔出現型態`;
   renderScan();
 }
 
+// 只列自選股（全市場掃描在市場頁的選股）
 function renderScan() {
-  const hits = S.scan ? S.scan.hits : [];
-  const seg = $('setupSeg');
-  seg.innerHTML = SETUPS.map(([k, l, d]) => {
-    const n = hits.filter((h) => h.setups.includes(k)).length;
-    return n ? `<button type="button" class="tag" data-k="${k}" title="${esc(d)}" aria-pressed="${S.filter === k}">${esc(l)} ${n}</button>` : '';
-  }).join('');
-  const rows = (S.filter ? hits.filter((h) => h.setups.includes(S.filter)) : hits).slice();
-  if (S.sort === 'rs') rows.sort((a, b) => (b.rs ?? -1) - (a.rs ?? -1) || b.value - a.value);
-  if (S.sort === 'factor') rows.sort((a, b) => (b.fac ?? -1) - (a.fac ?? -1) || b.value - a.value);
-  if (!rows.length) {
-    $('scanBody').innerHTML = `<tr><td colspan="7" class="l empty">${S.scan ? '沒有符合條件的股票' : '還沒有全市場行情'}</td></tr>`;
-    return;
-  }
-  $('scanBody').innerHTML = rows.map((h) => `
-    <tr data-id="${esc(h.id)}" class="${S.cur && S.cur.id === h.id ? 'on' : ''}">
-      <td class="l"><span class="sn">${esc(h.name)}</span> <span class="muted small">${esc(h.id)} ${esc(h.market)}</span></td>
-      <td>${fmtP(h.price)}</td>
-      <td class="l">${h.watch ? '<span class="tag self">自選</span>' : ''}${h.setups.map((s) => `<span class="tag">${esc(LABEL[s])}</span>`).join('')}${h.atLimitUp ? '<span class="tag warn">收漲停</span>' : ''}</td>
-      <td class="${h.rs >= 80 ? 'up' : h.rs != null && h.rs <= 20 ? 'down' : ''}">${h.rs ?? '–'}</td>
-      <td class="${!factorTrusted(S.models?.factor) ? 'muted' : h.fac >= 80 ? 'up' : h.fac != null && h.fac <= 20 ? 'down' : ''}">${h.fac ?? '–'}</td>
-      <td>${h.rsi == null ? '–' : h.rsi.toFixed(1)}</td>
-      <td>${(h.value / 1e8).toFixed(1)}</td>
-    </tr>`).join('');
+  const hits = (S.scan ? S.scan.hits : []).filter((h) => h.watch);
+  if (!hits.length) { $('scanBody').innerHTML = `<tr><td colspan="7" class="l empty">${S.scan ? '自選股今天沒有掃描型態，仍可查詢任何股票擬計畫' : '還沒有全市場行情'}</td></tr>`; return; }
+  $('scanBody').innerHTML = scanRows(hits, { models: S.models, href: (id) => '#' + encodeURIComponent(id) });
+  if (S.cur) for (const tr of document.querySelectorAll('#scanBody tr[data-id]')) tr.classList.toggle('on', tr.dataset.id === S.cur.id);
 }
-
-$('sortSeg').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-v]');
-  if (!b) return;
-  S.sort = b.dataset.v;
-  $('sortSeg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-  renderScan();
-});
 
 // 大盤體質橫幅：判斷、理由、站上月線比例的走勢小圖
 function renderPulse() {
@@ -124,12 +100,6 @@ function drawSpark(cv, vals) {
   ctx.stroke();
 }
 
-$('setupSeg').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-k]');
-  if (!b) return;
-  S.filter = S.filter === b.dataset.k ? null : b.dataset.k;
-  renderScan();
-});
 $('scanBody').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-id]');
   if (tr) location.hash = tr.dataset.id;
@@ -167,7 +137,7 @@ async function openStock(id) {
     if (a.empty || a.daily.length < 20) { setStatus(name + '：資料不足', true); return; }
     const bars = a.daily;
     const tags = bars.length >= MIN_BARS ? findSetups(bars.map((b) => b.close)).tags : [];
-    S.cur = { id, name, a, bars, tags, plan: null, tm: null };
+    S.cur = { id, name, a, bars, tags, plan: null, tm: null, check: priceCheck(bars) };
     $('planEmpty').hidden = true;
     $('planBox').hidden = false;
     $('secTM').hidden = false;
@@ -181,9 +151,15 @@ async function openStock(id) {
       + (rsRow ? ` <span class="tag ${rsRow.rs >= 80 ? 'up' : rsRow.rs <= 20 ? 'down' : ''}" title="近 60 日 ${sPct(rsRow.r60)}、近 20 日 ${sPct(rsRow.r20)}">相對強度 ${rsRow.rs}</span>` : '');
     $('savePlanMsg').textContent = '加入後，每天收盤自動檢查有沒有觸發、碰到停損或目標，有變化就通知你。';
     const f = $('planForm');
-    const ds = defaultStop(tags);
-    f.stop.value = ds.split(':')[0];
-    f.stopVal.value = ds.startsWith('atr') ? '1.5' : '';
+    // 預設用收盤速覽「進場體檢」同一組價位；K 棒不夠 70 根才用掃描型態的預設
+    if (S.cur.check) { f.entry.value = 'check'; f.stop.value = 'check'; f.targetR.value = 'check'; }
+    else {
+      if (f.entry.value === 'check') f.entry.value = 'breakout';
+      if (f.targetR.value === 'check') f.targetR.value = '2';
+      const ds = defaultStop(tags);
+      f.stop.value = ds.split(':')[0];
+      f.stopVal.value = ds.startsWith('atr') ? '1.5' : '';
+    }
     for (const tr of document.querySelectorAll('#scanBody tr[data-id]')) tr.classList.toggle('on', tr.dataset.id === id);
     $('tmOut').innerHTML = '';
     setStatus(data.error ? name + '：' + data.error + '（顯示上次資料）' : '', !!data.error);
@@ -201,7 +177,8 @@ function planSpec() {
   const stop = { atr: `atr:${sv || 1.5}`, pct: `pct:${sv || 5}`, price: `price:${sv}` }[f.stop.value] || f.stop.value;
   document.querySelector('[data-for=entry-price]').hidden = f.entry.value !== 'price';
   document.querySelector('[data-for=stop-val]').hidden = !['atr', 'pct', 'price'].includes(f.stop.value);
-  return { entry, stop, targetR: Number(f.targetR.value), holdDays: Number(f.holdDays.value), setups: S.cur.tags };
+  const tck = f.targetR.value === 'check';
+  return { entry, stop, targetR: tck ? 2 : Number(f.targetR.value), target: tck ? 'check' : null, holdDays: Number(f.holdDays.value), setups: S.cur.tags, check: S.cur.check };
 }
 
 function renderPlan() {
@@ -224,7 +201,7 @@ function renderPlan() {
   const card = (k, v, s, cls = '') => `<div class="pcard"><span class="k">${k}</span><span class="v num ${cls}">${v}</span><span class="s num">${s}</span></div>`;
   $('planOut').innerHTML = `
     <div class="pcards">
-      ${card(p.entryMode === 'open' ? '進場（以收盤估）' : '進場觸發價', fmtP(p.entry), esc(ENTRY_MODES[p.entryMode]))}
+      ${card(p.entryMode === 'open' ? '進場（以收盤估）' : p.entryMode === 'limit' ? '拉回買價' : '進場觸發價', fmtP(p.entry), esc(ENTRY_MODES[p.entryMode]))}
       ${card('停損', fmtP(p.stop), `−${f2(p.riskPct)}%・每股 ${fmtP(p.risk)}`, 'down')}
       ${card(`目標（${p.targetR}R）`, fmtP(p.target), sPct(((p.target - p.entry) / p.entry) * 100), 'up')}
       ${card('最長持有', p.holdDays + ' 天', '到期以收盤出場')}

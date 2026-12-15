@@ -18,6 +18,11 @@ import { whisperWatch } from './lib/whisper.js';
 import { SKIP_INDUSTRY } from './lib/sectors.js';
 import { rotation, rsRanks, QUAD, quadOf, themeGaps } from './lib/pulse.js';
 import { loadBuiltin, fineAll } from './lib/classify.js';
+import { initSectorsUI } from './lib/sectors-ui.js';
+import { scanMarket } from './lib/nextday.js';
+import { scanRows, setupTags, SCAN_HEAD } from './lib/scan-ui.js';
+import { getModels } from './lib/predict.js';
+import { pulseOf } from './lib/pulse.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -276,7 +281,8 @@ async function renderThemes() {
   const industryOf = (id) => (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c));
   const tab = state.trTab || 'stage';
   const open = [...$('trBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
-  $('trBody').innerHTML = tab === 'movers' ? moversHTML(d, state.info, trLink, themeOf, industryOf) : tab === 'clusters' ? clustersHTML(d, state.info, trLink, gapsNow()) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
+  $('pkMovers').innerHTML = moversHTML(d, state.info, trLink, themeOf, industryOf);
+  $('trBody').innerHTML = tab === 'clusters' ? clustersHTML(d, state.info, trLink, gapsNow()) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
   $('trBody').querySelectorAll('details[data-key]').forEach((x) => { if (open.includes(x.dataset.key)) x.open = true; });
   if (tab === 'stage' && state.ptt === undefined) loadPtt();
 }
@@ -409,11 +415,15 @@ async function init() {
   $('stockList').innerHTML = Object.keys(state.info).filter((id) => /^\d{4}$/.test(id)).map((id) => `<option value="${id} ${esc(state.info[id].name)}"></option>`).join('');
   state.market = await readMarket();
   try { await loadBuiltin(); state.fine = fineAll((await chrome.storage.sync.get('clsOverride')).clsOverride || {}); } catch (e) { state.fine = null; }
+  state.clsOv = (await chrome.storage.sync.get('clsOverride')).clsOverride || {};
+  state.ui = (await chrome.storage.local.get('uiCollapsed')).uiCollapsed || {};
   renderRotation();
+  sectorsUI.render();
+  runScan();
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); } }).catch(() => {});
+  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); runScan(); } }).catch(() => {});
 }
 init();
 
@@ -423,3 +433,48 @@ $('rotGap').addEventListener('click', (e) => {
   $('trTabs').querySelector('[data-tr="clusters"]')?.click();
   $('trTabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+
+// ---------- 族群與法人（3.0 從收盤速覽搬來） ----------
+const sectorsUI = initSectorsUI({
+  state,
+  stockLink: (id, name) => `<a href="dashboard.html#${esc(id)}" class="stock-link">${esc(name || id)}</a>`,
+  saveUi: (k, v) => { state.ui ||= {}; state.ui[k] = v; chrome.storage.local.set({ uiCollapsed: state.ui }).catch(() => {}); },
+});
+
+// ---------- 選股：強勢股篩選、型態掃描、今天可以注意、今日放量族群 ----------
+$('pickTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pk]');
+  if (!b) return;
+  $('pickTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
+});
+const scanS = { filter: null, sort: 'value', models: null, scan: null };
+getModels().then((m) => { scanS.models = m; runScan(); }).catch(() => {});
+async function runScan() {
+  if (!state.market?.dates?.length) return;
+  const { planSettings } = await chrome.storage.sync.get('planSettings').catch(() => ({}));
+  const ps = { minPrice: 10, minValueYi: 2, ...(planSettings || {}) };
+  scanS.scan = scanMarket(state.market, state.info, { minPrice: ps.minPrice, minValueYi: ps.minValueYi, extra: state.watch });
+  let pulse = null;
+  try { pulse = pulseOf(state.market, THEMES); } catch (e) { /* 資料不足 */ }
+  const fs = scanS.models?.factor?.status === 'ok' ? scanS.models.factor.scores || {} : {};
+  for (const h of scanS.scan.hits) { h.rs = pulse?.rs?.[h.id]?.rs ?? null; h.fac = fs[h.id] ?? null; }
+  const c = scanS.scan.counts;
+  $('scanNote').textContent = `${scanS.scan.date}・${c.liquid} 檔成交值達標，${c.hits} 檔出現型態`;
+  renderScanTbl();
+}
+function renderScanTbl() {
+  const hits = scanS.scan?.hits || [];
+  $('setupSeg').innerHTML = setupTags(hits, scanS.filter);
+  $('scanTbl').innerHTML = SCAN_HEAD + `<tbody id="scanBody">${scanRows(hits, { filter: scanS.filter, sort: scanS.sort, models: scanS.models })}</tbody>`;
+}
+$('setupSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; scanS.filter = scanS.filter === b.dataset.k ? null : b.dataset.k; renderScanTbl(); });
+$('sortSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]');
+  if (!b) return;
+  scanS.sort = b.dataset.v;
+  $('sortSeg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  renderScanTbl();
+});
+$('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a')) location.href = 'plan.html#' + encodeURIComponent(tr.dataset.id); });
+if (location.hash === '#secPick') setTimeout(() => $('pickTabs').querySelector('[data-pk="scan"]').click(), 0);

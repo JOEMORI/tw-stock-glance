@@ -295,7 +295,7 @@ async function noticeAnnouncements(ids) {
     if (hits.length) {
       const lines = [];
       for (const x of hits.slice(0, 4)) lines.push(`${await stockName(x.id)}：${x.s.slice(0, 40)}`);
-      chrome.notifications.create('kw-' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', title: `情報雷達：關鍵字公告 ${hits.length} 則`, message: lines.join('\n') });
+      chrome.notifications.create('kw-' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', title: `市場：關鍵字公告 ${hits.length} 則`, message: lines.join('\n') });
     }
   } catch (e) { /* 略過 */ }
   if (!list.length) return;
