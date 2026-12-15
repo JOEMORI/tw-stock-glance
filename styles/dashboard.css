@@ -564,3 +564,10 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .vp b { font-size: 20px; }
 .warn-note { border-left: 3px solid var(--warn); padding-left: 8px; }
 .entry-plan { margin: 10px 0 0; font-size: 13px; }
+
+/* 目前這檔的標題列：所有分頁共用，捲動時黏在分頁列下方 */
+.stock-bar { position: sticky; top: 58px; z-index: 15; padding: 12px 20px 8px; margin-bottom: 16px; box-shadow: 0 6px 12px -10px rgba(0,0,0,.25); }
+.stock-bar .title-line h2 { margin: 0; }
+.stock-bar .key-nums { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 4px; }
+.stock-bar .key-nums .stat { padding: 4px 0; }
+.chart-h { margin: 0; font-size: 15px; }

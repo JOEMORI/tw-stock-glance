@@ -2357,9 +2357,9 @@ function renderValPrice() {
   if (!x?.v) { el.innerHTML = x ? `<p class="muted small">估價：${x.eps4 == null ? '財報還沒載入或歷史不足，' : ''}本益比、股價淨值比歷史不足半年，暫時算不出來。</p>` : ''; return; }
   const { v, a, eps4 } = x;
   const base = v.how === 'per' ? `近四季 EPS ${eps4.toFixed(2)} 元 × ${v.years ? `近 ${Math.max(0.5, v.years).toFixed(1)} 年` : '過去'}本益比` : `每股淨值約 ${v.base.toFixed(2)} 元 × ${v.years ? `近 ${Math.max(0.5, v.years).toFixed(1)} 年` : '過去'}股價淨值比`;
-  const cell = (k, p, q, cls) => `<div class="vp"><span class="muted small">${k}</span><b class="num ${cls}">${fmtP(p)}</b><span class="muted small num">${q.toFixed(v.how === 'per' ? 1 : 2)} 倍・${sPct((p / a.last.close - 1) * 100, 1)}</span></div>`;
+  const cell = (k, p, q) => `<div class="vp"><span class="muted small">${k}</span><b class="num">${fmtP(p)}</b><span class="muted small num">${q.toFixed(v.how === 'per' ? 1 : 2)} 倍・${sPct((p / a.last.close - 1) * 100, 1)}</span></div>`;
   el.innerHTML = `<div class="row-between"><h4>估價（${v.how === 'per' ? '本益比' : '股價淨值比'}河流圖）</h4><span class="muted small">現價 ${fmtP(a.last.close)}，位在<b>${v.zone}</b>區</span></div>
-    <div class="vp-row">${cell('便宜價（25% 位置）', v.cheap, v.q[0], 'up')}${cell('合理價（中位數）', v.fair, v.q[1], '')}${cell('偏貴價（75% 位置）', v.rich, v.q[2], 'down')}</div>
+    <div class="vp-row">${cell('便宜價（25% 位置）', v.cheap, v.q[0])}${cell('合理價（中位數）', v.fair, v.q[1])}${cell('偏貴價（75% 位置）', v.rich, v.q[2])}</div>
     <p class="muted small">算式：${base}的 25%、50%、75% 位置。${v.how === 'pbr' ? '虧損或本益比過高，改用股價淨值比。' : ''}</p>
     ${v.growth ? `<p class="small">營收近 3 個月平均年增 ${sPct(v.growth.g, 0)}：若 EPS 照這個幅度變成 ${v.growth.eps.toFixed(2)} 元，合理價 ${fmtP(v.growth.fair)}（便宜 ${fmtP(v.growth.cheap)}、偏貴 ${fmtP(v.growth.rich)}）。</p>` : ''}
     ${v.cyclical ? '<p class="small warn-note">景氣循環股要反過來看：獲利最好時本益比常最低，用這個方法容易高估，參考就好。</p>' : ''}

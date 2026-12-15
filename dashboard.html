@@ -105,16 +105,22 @@
       </div>
     </aside>
     <main id="main">
+      <!-- 目前這檔：每個分頁都看得到，捲動時固定在上方 -->
+      <div id="stockBar" class="card stock-bar">
+        <div class="title-line">
+          <h2 id="sName">載入中</h2>
+          <span id="sMeta" class="muted num"></span>
+          <span id="sClose" class="num"></span>
+          <span id="sChg" class="num"></span>
+          <button id="sWatch" class="btn" type="button" hidden>＋ 加入自選股</button>
+          <button id="sObs" class="btn" type="button" hidden>＋ 觀察</button>
+        </div>
+        <div id="keyNums" class="key-nums num" aria-label="重點數字"></div>
+      </div>
+
       <section class="card" id="secChart" data-tab="chart">
         <div class="row-between">
-          <div class="title-line">
-            <h2 id="sName">載入中</h2>
-            <span id="sMeta" class="muted num"></span>
-            <span id="sClose" class="num"></span>
-            <span id="sChg" class="num"></span>
-            <button id="sWatch" class="btn" type="button" hidden>＋ 加入自選股</button>
-            <button id="sObs" class="btn" type="button" hidden>＋ 觀察</button>
-          </div>
+          <h3 class="chart-h">K 線</h3>
           <div class="seg" role="group" aria-label="K 線週期">
             <button type="button" data-p="d" aria-pressed="true">日K</button>
             <button type="button" data-p="w" aria-pressed="false">週K</button>
@@ -122,7 +128,6 @@
           </div>
         </div>
         <div id="stats" class="stats num"></div>
-        <div id="keyNums" class="key-nums num" aria-label="重點數字"></div>
         <div id="attrib" class="attrib"></div>
         <div class="chart-bar">
           <div id="legend" class="legend num"></div>
