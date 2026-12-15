@@ -45,17 +45,26 @@ def yahoo(stock_id, start):
                 res = res[0]
                 off = res['meta'].get('gmtoffset', 0)
                 q = res['indicators']['quote'][0]
+                # 用 Yahoo adjclose / close 的比例回溯調整 OHLC，將現金股利造成的價格缺口一併還原。
+                # 若資料源沒有 adjclose，退回原始 OHLC；不改動成交量。
+                adj_rows = (res.get('indicators', {}).get('adjclose') or [{}])[0].get('adjclose') or []
                 out = []
                 for i, t in enumerate(res.get('timestamp') or []):
                     c = q['close'][i]
                     if not c:
                         continue
+                    adj = adj_rows[i] if i < len(adj_rows) else None
+                    factor = (adj / c) if adj and c and adj > 0 else 1.0
+                    op = q['open'][i] or c
+                    hi = q['high'][i] or c
+                    lo = q['low'][i] or c
+                    c_adj = c * factor
                     d = time.strftime('%Y-%m-%d', time.gmtime(t + off))
                     if d < start:
                         continue
                     v = q['volume'][i] or 0
-                    out.append({'date': d, 'open': q['open'][i] or c, 'max': q['high'][i] or c, 'min': q['low'][i] or c, 'close': c,
-                                'Trading_Volume': v, 'Trading_money': v * c})
+                    out.append({'date': d, 'open': op * factor, 'max': hi * factor, 'min': lo * factor, 'close': c_adj,
+                                'Trading_Volume': v, 'Trading_money': v * c_adj})
                 if out:
                     return out
                 break
@@ -72,7 +81,7 @@ def yahoo(stock_id, start):
 
 def load_prices(stock_id, latest, online=True):
     """快取 + 增量更新到最新交易日 latest。回傳依日期排序的 DataFrame（open/high/low/close/volume/amount）。"""
-    path = os.path.join(CACHE, f'{stock_id}.json')
+    path = os.path.join(CACHE, f'{stock_id}.adj.json')
     rows = []
     if os.path.exists(path):
         with open(path) as f:
@@ -174,7 +183,7 @@ def main():
         'model': 'Kronos-small', 'horizon': HORIZON, 'paths': PATHS, 'context': CONTEXT,
         'date': latest.strftime('%Y-%m-%d') if latest is not None else None,
         'builtAt': pd.Timestamp.now(tz='UTC').isoformat(), 'stocks': out,
-        'note': '比例 = 預測收盤 ÷ 今日收盤。q 為第 5 個交易日的 10/25/50/75/90 百分位，med 為每天的中位數路徑。',
+        'note': '比例 = 預測收盤 ÷ 今日還原收盤。歷史 OHLC 使用 Yahoo adjclose 比例調整；q 為第 5 個交易日的 10/25/50/75/90 百分位，med 為每天的中位數路徑。',
     }
     with open(OUT, 'w') as f:
         json.dump(doc, f, separators=(',', ':'))

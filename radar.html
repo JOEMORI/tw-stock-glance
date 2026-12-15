@@ -31,47 +31,40 @@
 
 
   <section class="card tr" id="trCard">
-    <div class="row-between"><h2 class="sec-title">題材雷達：哪些題材在股價大動之前開始升溫</h2><span id="trNote" class="muted small"></span></div>
-    <div id="trTabs" class="cat-seg" role="tablist"><button type="button" data-tr="stage" aria-pressed="true">題材階段</button><button type="button" data-tr="clusters" aria-pressed="false">可能的新族群</button><button type="button" data-tr="valid" aria-pressed="false">訊號驗證</button><button type="button" data-tr="how" aria-pressed="false">怎麼看</button></div>
+    <div class="row-between"><h2 class="sec-title">題材中心</h2><span id="trNote" class="muted small"></span></div>
+    <p class="muted small">把題材熱度、相對大盤的輪動、產業資金和驗證資料放在同一區。各分頁使用同一組全市場行情，不重複呈現相似的題材摘要。</p>
+    <div id="trTabs" class="cat-seg" role="tablist">
+      <button type="button" data-tr="stage" aria-pressed="true">題材階段</button>
+      <button type="button" data-tr="rotation" aria-pressed="false">輪動強弱</button>
+      <button type="button" data-tr="sectors" aria-pressed="false">族群與法人</button>
+      <button type="button" data-tr="clusters" aria-pressed="false">可能的新族群</button>
+      <button type="button" data-tr="valid" aria-pressed="false">訊號驗證</button>
+      <button type="button" data-tr="how" aria-pressed="false">怎麼看</button>
+    </div>
     <div id="trBody"></div>
-  </section>
-
-  <section class="card tr" id="rotCard">
-    <div class="row-between"><h2 class="sec-title">題材輪動：哪些題材正在變強、哪些開始退潮</h2><span id="rotNote" class="muted small"></span></div>
-    <p class="muted small ww-sub">每個題材的成分股平均漲跌和全市場比較，分成四種狀態：<b>領先</b>（比大盤強，而且還在變強）、<b>轉弱</b>（還比大盤強，但開始退）、<b>改善</b>（還比大盤弱，但開始轉強）、<b>落後</b>（比大盤弱，還在變弱）。題材通常依「改善、領先、轉弱、落後」輪流。最近 5 天換了狀態的題材排在最前面。</p>
-    <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>近 20 日比大盤</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
-    <p id="rotGap" class="rot-gap small" hidden></p>
-  </section>
-
-  <section class="card" id="secSectors">
-    <div class="row-between">
-      <div>
-        <h2 class="sec-title">族群與法人</h2>
-        <span id="secNote" class="muted small"></span>
-      </div>
-      <div class="row-gap">
-        <div id="secTab" class="seg" role="group" aria-label="檢視"></div>
-        <div id="secMode" class="seg" role="group" aria-label="族群分類"></div>
-        <div id="flowWho" class="seg" role="group" aria-label="法人"></div>
-        <div id="secPeriod" class="seg" role="group" aria-label="期間"></div>
-      </div>
+    <div id="rotPanel" hidden>
+      <div class="row-between"><h3 class="sub-title">題材輪動：哪些題材正在變強、哪些開始退潮</h3><span id="rotNote" class="muted small"></span></div>
+      <p class="muted small ww-sub">以題材成分股每日平均報酬和全市場比較，分成領先、轉弱、改善、落後。最近 5 天換了狀態的題材排在最前面。</p>
+      <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>近 20 日比大盤</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
+      <p id="rotGap" class="rot-gap small" hidden></p>
     </div>
-    <div id="flowBody" class="flow-body" hidden></div>
-    <p id="flowFoot" class="note" hidden>金額是買賣超張數乘以當天收盤價，資料來自證交所、櫃買中心每天公布的三大法人買賣超，不代表後續漲跌，也不構成投資建議。</p>
-    <div class="sec-body" id="secPrice">
-      <div id="secList" class="sec-list"></div>
-      <div class="sec-members">
-        <h3 id="secSelName"></h3>
-        <div class="table-box">
-          <table class="tbl num">
-            <thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th></tr></thead>
-            <tbody id="secMembers"></tbody>
-          </table>
+    <div id="sectorPanel" hidden>
+      <div id="secSectors">
+        <div class="row-between">
+          <div><h3 class="sub-title">族群與法人</h3><span id="secNote" class="muted small"></span></div>
+          <div class="row-gap">
+            <div id="secTab" class="seg" role="group" aria-label="檢視"></div>
+            <div id="secMode" class="seg" role="group" aria-label="族群分類"></div>
+            <div id="flowWho" class="seg" role="group" aria-label="法人"></div>
+            <div id="secPeriod" class="seg" role="group" aria-label="期間"></div>
+          </div>
         </div>
+        <div id="flowBody" class="flow-body" hidden></div>
+        <p id="flowFoot" class="note" hidden>金額是買賣超張數乘以當天收盤價，資料來自證交所、櫃買中心每天公布的三大法人買賣超，不代表後續漲跌，也不構成投資建議。</p>
+        <div class="sec-body" id="secPrice"><div id="secList" class="sec-list"></div><div class="sec-members"><h3 id="secSelName"></h3><div class="table-box"><table class="tbl num"><thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th></tr></thead><tbody id="secMembers"></tbody></table></div></div></div>
       </div>
     </div>
   </section>
-
 
   <section class="card" id="secPick">
     <div class="row-between"><h2 class="sec-title">選股</h2><span id="pickNote" class="muted small">四種找股票的方式放在一起；點股票會開收盤速覽，型態掃描點了會開隔日計畫</span></div>
@@ -86,9 +79,9 @@
       <p class="note">篩選結果依條件自動產生，只代表近期走勢符合條件，不代表未來會續漲，也不構成投資建議。</p>
     </div>
     <div data-pk-panel="scan" hidden>
-      <div class="row-between"><div id="sortSeg" class="seg" role="group" aria-label="排序"><button type="button" data-v="value" aria-pressed="true">成交值</button><button type="button" data-v="rs" aria-pressed="false">相對強度</button><button type="button" data-v="factor" aria-pressed="false">多因子</button></div><span id="scanNote" class="muted small"></span></div>
+      <div class="row-between"><div id="sortSeg" class="seg" role="group" aria-label="排序"><button type="button" data-v="value" aria-pressed="true">成交值</button><button type="button" data-v="rs" aria-pressed="false">相對強度</button><button type="button" data-v="factor" aria-pressed="false">多因子</button><button type="button" data-v="strength" aria-pressed="false">強度對照</button></div><span id="scanNote" class="muted small"></span></div>
       <div id="setupSeg" class="tags"></div>
-      <div class="tbl-wrap scan-wrap"><table class="tbl num scan-tbl" id="scanTbl"><tbody id="scanBody"><tr><td colspan="7" class="l empty">讀取全市場行情中…</td></tr></tbody></table></div>
+      <div class="tbl-wrap scan-wrap"><table class="tbl num scan-tbl" id="scanTbl"><tbody id="scanBody"><tr><td colspan="8" class="l empty">讀取全市場行情中…</td></tr></tbody></table></div>
       <p class="note">型態沿用 day-trader-skill 的日線掃描：20 日新高突破、多頭旗形、站回月線、超賣、超賣反彈。點股票會到隔日計畫頁，預設用進場體檢的價位擬計畫。</p>
     </div>
     <div data-pk-panel="ww" hidden>

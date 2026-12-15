@@ -1897,19 +1897,43 @@ const LEVEL_TEXT = { red: '需要處理', orange: '留意', gray: '照常' };
 
 // ---------- 明天看哪些價位 ----------
 // ---------- 預測（基準區間、相似走勢、Kronos、多因子、事件反應） ----------
+function forecastGroupIds(id) {
+  const theme = THEMES.find((t) => t.ids?.includes(id));
+  if (theme?.ids?.length >= 3) return theme.ids;
+  const cat = clsOf(id).cat;
+  if (!cat) return [];
+  return Object.keys(state.info || {}).filter((x) => x !== id && clsOf(x).cat === cat);
+}
+function forecastEvalKey() {
+  const ev = state.pev || {};
+  return ['analog', 'kronos'].map((m) => { const s = ev[m] || {}; return [m, s.n || 0, s.sessions || 0, s.independentSessions || 0, s.skill ?? ''].join(':'); }).join('|');
+}
 function fcOf(id) {
   state.fc ||= {};
   const a = state.an[id];
   if (!a || a.empty) return null;
-  const k = a.last.time + '|' + (state.models?.kronos?.date || '') + '|' + (state.models?.factor?.date || '');
+  const k = [a.last.time, state.models?.kronos?.date || '', state.models?.factor?.date || '', state.market?.dates?.at(-1) || '', forecastEvalKey()].join('|');
   const hit = state.fc[id];
   if (hit && hit.k === k) return hit.v;
   let v = null;
-  try { v = stockForecast(id, a, state.data[id], state.models || {}); } catch (e) { v = null; }
+  try {
+    v = stockForecast(id, a, state.data[id], state.models || {}, {
+      evaluations: state.pev || {}, market: state.market || null, groupIds: forecastGroupIds(id),
+    });
+  } catch (e) { v = null; }
   state.fc[id] = { k, v };
   return v;
 }
 const ratioPct = (x) => sPct((x - 1) * 100, 1);
+function forecastChange(id, f) {
+  const rows = (state.predLog || []).filter((x) => x.date < f.date && x.data?.[id]?.ensemble?.p != null);
+  const old = rows.at(-1)?.data?.[id]?.ensemble?.p;
+  const p = f.ensemble?.pUp;
+  if (old == null || p == null) return '';
+  if (old >= 0.6 && p <= 0.45) return '先前偏多的綜合預測已明顯轉弱';
+  if (old <= 0.4 && p >= 0.55) return '先前偏空的綜合預測已明顯轉強';
+  return '';
+}
 function forecastHTML(id, a) {
   const f = fcOf(id);
   if (!f || !f.base) return '';
@@ -1924,7 +1948,7 @@ function forecastHTML(id, a) {
       if (s.nq < PRED_MIN) return `<span class="muted small">成績累積中 ${s.nq}/${PRED_MIN}</span>`;
       return s.bandOk ? '<span class="rv ok">成績：範圍可靠</span>' : `<span class="rv bad">成績：範圍${s.cov80 < 0.8 ? '太窄' : '太寬'}</span>`;
     }
-    return s.ok ? '<span class="rv ok">成績：比擲硬幣準</span>' : '<span class="rv bad">成績：沒有比擲硬幣準</span>';
+    return s.ok ? '<span class="rv ok">成績：通過歷史驗證</span>' : '<span class="rv bad">成績：尚未通過驗證</span>';
   };
   const rows = [];
   rows.push(`<div class="fc-r"><span class="fc-k">5 日後可能範圍</span><span class="fc-v num"><b>${fmtP(c * b.q[0], dg)} ～ ${fmtP(c * b.q[4], dg)}</b>（80%，${ratioPct(b.q[0])} 到 ${ratioPct(b.q[4])}）；一半機會在 ${fmtP(c * b.q[1], dg)} ～ ${fmtP(c * b.q[3], dg)}</span><span class="fc-s">${rec('base')}</span></div>`);
@@ -1940,9 +1964,32 @@ function forecastHTML(id, a) {
   } else if (f.kronosMiss) {
     rows.push(`<div class="fc-r"><span class="fc-k">Kronos 模型</span><span class="fc-v muted small">${esc(f.kronosMiss)}</span><span class="fc-s"></span></div>`);
   }
+  const en = f.ensemble;
+  if (en?.pUp != null) {
+    const src = en.sources.map((x) => x.name === 'analog' ? '相似走勢' : 'Kronos').join('＋');
+    rows.push(`<div class="fc-r fc-main"><span class="fc-k">綜合 5 日方向</span><span class="fc-v num"><b class="${en.direction === 'up' ? 'up' : en.direction === 'down' ? 'down' : ''}">${en.label}</b>・上漲機率 ${Math.round(en.pUp * 100)}%・${en.status === 'consensus' ? '雙模型共識' : '單一模型'}（${src}）</span><span class="fc-s">${rec('ensemble')}</span></div>`);
+  } else {
+    const why = en?.excluded?.map((x) => x.reason).slice(0, 2).join('；') || '需要更多預測紀錄';
+    rows.push(`<div class="fc-r"><span class="fc-k">綜合 5 日方向</span><span class="fc-v muted small">尚無通過驗證的方向模型：${esc(why)}</span><span class="fc-s">${rec('ensemble')}</span></div>`);
+  }
+  const change = forecastChange(id, f);
+  if (change) rows.push(`<div class="fc-r"><span class="fc-k">預測變化</span><span class="fc-v down">${esc(change)}</span><span class="fc-s"></span></div>`);
+  const ctx = f.context;
+  if (ctx?.status === 'ok') {
+    const ex = ctx.excess;
+    const conditionText = `${ctx.condition}；歷史 ${ctx.n} 組不重疊樣本中，${Math.round(ex.positive * 100)}% 的個股在 5 日後跑贏大盤，中位數超額報酬 ${sPct(ex.median * 100, 1)}（10–90% ${sPct(ex.q10 * 100, 1)} 至 ${sPct(ex.q90 * 100, 1)}）`;
+    const groupText = ctx.groupAvailable ? `；同產業／題材相對大盤中位數 ${sPct(ctx.group.median * 100, 1)}` : '';
+    rows.push(`<div class="fc-r"><span class="fc-k">市場環境對照</span><span class="fc-v">${esc(conditionText + groupText)}</span><span class="fc-s muted small">歷史條件統計</span></div>`);
+  } else if (ctx?.status === 'insufficient') {
+    rows.push(`<div class="fc-r"><span class="fc-k">市場環境對照</span><span class="fc-v muted small">${esc(ctx.reason)}；增加更多歷史市場資料後再判斷</span><span class="fc-s"></span></div>`);
+  } else {
+    const nDays = state.market?.dates?.length || 0;
+    rows.push(`<div class="fc-r"><span class="fc-k">市場環境對照</span><span class="fc-v muted small">${nDays && nDays < 100 ? `全市場歷史還在分次補齊（目前 ${nDays} 天，需要 100 天以上；每次打開多補約 12 天）` : '全市場歷史資料尚未載入'}</span><span class="fc-s"></span></div>`);
+  }
+  if (f.divergence?.kind) rows.push(`<div class="fc-r"><span class="fc-k">外資與價格</span><span class="fc-v ${f.divergence.kind === 'distribution' ? 'down' : 'up'}">${esc(f.divergence.message)}（近 ${f.divergence.days} 日淨買賣／成交量 ${sPct(f.divergence.flowRatio * 100, 1)}）</span><span class="fc-s"></span></div>`);
   const fa = f.factor;
   rows.push(`<div class="fc-r"><span class="fc-k">多因子排名</span><span class="fc-v num">${fa.score != null ? `<b>${fa.score}</b> 分（未來 20 日相對全市場，99 最看好）${f.factorTrusted ? '' : '，<span class="muted">模型驗證還沒過關，僅供參考</span>'}` : `<span class="muted small">${esc(fa.why)}</span>`}</span><span class="fc-s">${fa.valid ? `<span class="muted small">驗證 IC ${fa.valid.ic}</span>` : ''}</span></div>`);
-  return `<div class="fc"><div class="row-between"><h3>接下來 5 天</h3><span class="muted small">機率與範圍，不是保證；每個模型都在下方「成績單」的預測模型頁對答案</span></div>${rows.join('')}<p class="muted small">日 K 圖最右邊往後延伸 5 天：灰色點線是基準 80% 範圍，深灰虛線是中位數${f.kronos ? '，橘色線是 Kronos 的中位數路徑' : ''}。</p></div>`;
+  return `<div class="fc"><div class="row-between"><h3>接下來 5 天</h3><span class="muted small">綜合方向只採用通過歷史驗證的模型；基準模型提供區間，多因子看 20 日相對強弱</span></div>${rows.join('')}<p class="muted small">日 K 圖最右邊往後延伸 5 天：灰色點線是基準 80% 範圍，深灰虛線是中位數${f.kronos ? '，橘色線是 Kronos 的中位數路徑' : ''}。市場環境對照是歷史條件樣本，並非獨立預測模型。</p></div>`;
 }
 
 // ---------- 進場體檢：把趨勢、價位、量價、籌碼、大盤、相對強度、事件整理成一個結論 ----------
@@ -1966,10 +2013,12 @@ function entryOf(id) {
 function entryBt(id) {
   const a = state.an[id];
   state.ebt ||= {};
-  const k = a.last.time + '|' + a.daily.length;
+  const ps = { discount: 0.6, minFee: 20, ...(state.ps || {}) };
+  const costs = { ...DEFAULT_COSTS, discount: ps.discount, minFee: ps.minFee };
+  const k = [a.last.time, a.daily.length, ps.discount, ps.minFee].join('|');
   if (state.ebt[id]?.k !== k) {
     let v = null;
-    try { v = entryBacktest(a.daily); } catch (e) { v = null; }
+    try { v = entryBacktest(a.daily, { costs }); } catch (e) { v = null; }
     state.ebt[id] = { k, v };
   }
   return state.ebt[id].v;
@@ -2024,12 +2073,12 @@ function renderEntry() {
   let judge = '';
   if (g.n < 8) judge = `<span class="muted">次數太少，還看不出這套規則在這檔準不準</span>`;
   else {
-    const edge = g.r20 - al.r20;
-    judge = edge >= 1 && g.win20 >= al.win20 ? '<b class="up">這套規則在這檔比隨便哪天買好</b>' : edge <= -1 || g.win20 < al.win20 - 0.05 ? '<b class="down">這套規則在這檔沒有比隨便哪天買好，參考就好</b>' : '<b>和隨便哪天買差不多，參考就好</b>';
+    const edge = g.tradeRetNet - al.tradeRetNet;
+    judge = edge >= 1 ? '<b class="up">這套規則的扣成本平均結果較好</b>' : edge <= -1 ? '<b class="down">這套規則扣成本後沒有比較好，參考就好</b>' : '<b>扣成本後與每天進場差不多，參考就好</b>';
   }
   $('entryBt').innerHTML = `<h4 class="entry-h">這套規則在這檔準不準（過去兩年，只用價格條件回測）</h4>
-    <p class="small">說「可以考慮」${g.n} 次${g.n ? `：${bt.hold} 天內先到目標 ${pc(g.target)}、先碰停損 ${pc(g.stop)}；${bt.hold} 天後平均 <b class="${tone(g.r20)}">${sPct(g.r20, 1)}</b>，上漲 ${pc(g.win20)}` : ''}。對照隨便哪天買：${bt.hold} 天後平均 ${sPct(al.r20, 1)}，上漲 ${pc(al.win20)}。${judge}</p>
-    <p class="muted small">籌碼、大盤、相對強度沒有足夠歷史，回測沒有算進去；從現在起每天的體檢結論會記進「成績單」對答案。</p>`;
+    <p class="small">說「可以考慮」${g.n} 次${g.n ? `：${bt.hold} 天內先到目標 ${pc(g.target)}、先碰停損 ${pc(g.stop)}；按停損／停利或到期出場，平均淨報酬 <b class="${tone(g.tradeRetNet)}">${sPct(g.tradeRetNet, 1)}</b>。對照每天進場的平均淨報酬 ${sPct(al.tradeRetNet, 1)}` : ''}。${judge}</p>
+    <p class="muted small">淨報酬以一張（1,000 股）估算，已扣你設定的手續費折數、最低手續費及賣出證交稅。籌碼、大盤、相對強度沒有足夠歷史，回測沒有算進去；從現在起每天的體檢結論會記進「成績單」對答案。</p>`;
 }
 
 function renderLadder(a) {
@@ -2157,12 +2206,19 @@ async function renderPredScore() {
   const lg = cur ? log.map((d) => ({ date: d.date, data: d.data[cur] ? { [cur]: d.data[cur] } : {} })) : log;
   const ev = evalPreds(lg, forwardFromMarket(state.market));
   if (!cur) {
-    const first = !state.pev;
+    const oldKey = forecastEvalKey();
     state.pev = ev;
-    // 成績出來後，預測區塊的「成績」標籤與三件事要跟著更新
-    if (first) { const a = state.an[state.cur]; if (a && !a.empty) renderLadder(a); renderBrief(); }
+    state.predLog = log;
+    const newKey = forecastEvalKey();
+    // 驗證統計更新後，重新計算模型資格與綜合預測，避免舊快取繼續顯示未校準結果。
+    if (oldKey !== newKey) {
+      state.fc = {};
+      const a = state.an[state.cur];
+      if (a && !a.empty) renderLadder(a);
+      renderBrief();
+    }
   }
-  $('predNote').textContent = log.length ? `從 ${md(log[0].date)} 開始記錄，共 ${log.length} 個交易日。` : '還沒有紀錄。每天收盤會記下各模型的預測。';
+  $('predNote').textContent = log.length ? `從 ${md(log[0].date)} 開始記錄，共 ${log.length} 個交易日；方向模型另要求至少 8 組不重疊驗證日。` : '還沒有紀錄。每天收盤會記下各模型的預測。';
   const pc = (x) => (x == null ? '–' : Math.round(x * 100) + '%');
   $('predBody').innerHTML = Object.keys(PMODELS).map((m) => {
     const s = ev[m];

@@ -100,7 +100,10 @@ await test('台積電兩年：回測結構與合理範圍', () => {
   assert.equal(bt.hold, 20);
   assert.ok(bt.all.n > 300);
   assert.ok(bt.go.n > 0 && bt.go.n <= bt.goDays, '連續好幾天的訊號只算第一天');
-  for (const s of [bt.go, bt.all]) assert.ok(s.target + s.stop <= 1 + 1e-9);
+  for (const s of [bt.go, bt.all]) {
+    assert.ok(s.target + s.stop <= 1 + 1e-9);
+    assert.ok(s.tradeRetNet < s.tradeRet, '扣除一張來回手續費與交易稅後，淨報酬應低於毛報酬');
+  }
 });
 
 console.log(`\n${passed} 通過，${failed} 失敗`);

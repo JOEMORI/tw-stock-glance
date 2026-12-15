@@ -270,17 +270,23 @@ $('refresh').addEventListener('click', async () => {
 // ---------- 題材雷達 ----------
 const trLink = (id, name) => `<button type="button" class="nm linklike" data-open="${id}">${esc(name)}</button>`;
 async function renderThemes() {
+  const tab = state.trTab || 'stage';
+  const contentTabs = ['stage', 'clusters', 'valid', 'how'];
+  $('trBody').hidden = !contentTabs.includes(tab);
+  $('rotPanel').hidden = tab !== 'rotation';
+  $('sectorPanel').hidden = tab !== 'sectors';
+  if (tab === 'rotation') { renderRotation(); return; }
+  if (tab === 'sectors') { sectorsUI.render(); return; }
   const d = state.themes;
   if (!d) {
     // 新族群的本機部分不需要 GitHub 的資料
-    const local = state.trTab === 'clusters' ? gapsHTML(gapsNow(), state.info, trLink) : '';
+    const local = tab === 'clusters' ? gapsHTML(gapsNow(), state.info, trLink) : '';
     $('trBody').innerHTML = local || '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
     return;
   }
   $('trNote').textContent = `資料日期 ${md(d.date)} · 更新於 ${new Date(d.builtAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   const themeOf = (id) => THEME_DEFS.find((t) => t.ids.includes(id))?.name;
   const industryOf = (id) => (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c));
-  const tab = state.trTab || 'stage';
   const open = [...$('trBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
   $('pkMovers').innerHTML = moversHTML(d, state.info, trLink, themeOf, industryOf);
   $('trBody').innerHTML = tab === 'clusters' ? clustersHTML(d, state.info, trLink, gapsNow()) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
@@ -420,11 +426,12 @@ async function init() {
   state.ui = (await chrome.storage.local.get('uiCollapsed')).uiCollapsed || {};
   renderRotation();
   sectorsUI.render();
+  renderThemes();
   runScan();
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); runScan(); } }).catch(() => {});
+  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); runScan(); } }).catch(() => {});
 }
 init();
 

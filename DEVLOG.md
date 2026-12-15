@@ -1,5 +1,11 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-15　v3.1.0 併入外部預測與回測改版
+- 使用者上傳另一個 AI 的 3.1.0（基於它自己的 3.0.3）。以它的 3.0.3 為基準做 3-way patch 套進 3.0.5，16 個檔案無衝突；新增 lib/backtest-core.js、ensemble.js、market-context.js 與 4 組測試。
+- 逐項檢查：綜合預測只整合 5 日方向模型（相似走勢、Kronos），依 Brier 技巧分數加權、分桶校準不足就不給機率；成績單改用不重疊預測日（每 5 個紀錄日取一個），會讓既有紀錄的門檻變嚴、短期內多半顯示「累積中」，屬於誠實的結果。量能訊號回測補上即時訊號本來就有的 Z≥2 條件（核對 indicators.js 即時判斷一致）。外資背離：inst 與 volume 都是張，單位一致。Kronos 改用 adjclose 比例還原、快取檔名改 .adj.json，GitHub 上第一次會重抓。
+- 自己改的：market.js NEED_DAYS 180 會讓既有使用者下次打開多抓約 120 天（約 8 分鐘）、新安裝約 12 分鐘。抽出 planFetch：CORE_DAYS 61 缺了當場補，更舊的每次最多 12 天、由新到舊連續補；incomplete 只看 61 天，另給 backfilling。tests/market-plan.test.mjs。
+- 預測區塊的市場環境對照在不足 100 天時顯示目前天數。
+
 ## 2026-12-15　v3.0.5 併入外部穩定性改版
 - 使用者上傳另一個 AI 改的版本（基於 3.0.2）。逐檔比對：21 個檔案只把 fetch 換成 lib/net.js 的 fetchWithTimeout（加 import），沒有其他邏輯變動，用 3-way patch 套進 3.0.4，沒有衝突。另有 tests/net.test.mjs、package.json 的 npm test。
 - 不併 storage.js 的分片：sync 單項上限 8 KB 約可放一千多檔代號，現況用不到；setWatchlist 會 remove 舊 'watchlist' 鍵，同步帳號下舊版插件會退回預設清單。

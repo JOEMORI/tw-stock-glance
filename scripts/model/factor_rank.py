@@ -8,7 +8,7 @@
   波動比、量比、成交值、距 120 日高點、距月線、20 日最大單日漲幅、相對強度；另加全市場站上月線比例與全市場 20 日報酬。
 - 目標：未來 20 個交易日報酬減全市場平均後的百分位。
 - 驗證：最後約 120 個交易日完全不參與訓練（中間空 20 天避免偷看答案），每天算預測與實際排名的相關係數（IC），
-  以及預測前 10% 減後 10% 的實際超額報酬。這兩個數字會一起發布，插件依此決定要不要採用分數。
+  以及預測前 10% 減後 10% 的實際超額報酬；另分成三個時間段，確認 IC 的正向效果至少出現在兩段。這些成績會一起發布，插件依此決定要不要採用分數。
 - 輸出：最新一天每檔股票 1 到 99 分（99 最看好）。資料不足 300 天時只輸出累積進度。
 """
 import json, sys, math
@@ -137,7 +137,7 @@ def main():
 
     # 驗證：模型只看驗證期之前的資料
     model = fit(train_ts)
-    ics, spreads = [], []
+    validation_rows = []
     for t, idx, f in rows(valid_ts):
         y = ex[t, idx]
         keep = ~np.isnan(y)
@@ -145,18 +145,35 @@ def main():
             continue
         p = model.predict(f[keep])
         yy = y[keep]
-        ics.append(pd.Series(p).rank().corr(pd.Series(yy).rank()))
+        ic = pd.Series(p).rank().corr(pd.Series(yy).rank())
         n10 = max(1, len(p) // 10)
         o = np.argsort(p)
-        spreads.append(float(np.mean(yy[o[-n10:]]) - np.mean(yy[o[:n10]])))
-    ics = np.array(ics); spreads = np.array(spreads)
+        spread = float(np.mean(yy[o[-n10:]]) - np.mean(yy[o[:n10]]))
+        if np.isfinite(ic) and np.isfinite(spread):
+            validation_rows.append((t, float(ic), spread))
+    ics = np.array([x[1] for x in validation_rows]); spreads = np.array([x[2] for x in validation_rows])
+    if not len(ics):
+        raise RuntimeError('驗證期沒有足夠的有效截面資料，無法產生可靠的因子成績')
     # IC 每天重疊 H 天，有效樣本約 n/H
     n_eff = max(1, len(ics) / H)
     t_stat = float(ics.mean() / (ics.std(ddof=1) / math.sqrt(n_eff))) if len(ics) > 2 and ics.std() > 0 else 0.0
+    # 將驗證期分成三段，確認優勢不是只出現在某一小段行情。
+    periods = []
+    for chunk in np.array_split(np.array(validation_rows, dtype=object), 3):
+        if not len(chunk):
+            continue
+        ci = np.array([float(x[1]) for x in chunk])
+        cs = np.array([float(x[2]) for x in chunk])
+        periods.append({
+            'from': dates[int(chunk[0][0])], 'to': dates[int(chunk[-1][0])], 'days': int(len(chunk)),
+            'ic': round(float(ci.mean()), 4), 'icPos': round(float((ci > 0).mean()), 3),
+            'spread': round(float(np.expm1(cs.mean())) * 100, 2),
+        })
     valid = {
-        'from': dates[valid_ts[0]], 'to': dates[valid_ts[-1]], 'days': int(len(ics)),
+        'from': dates[validation_rows[0][0]], 'to': dates[validation_rows[-1][0]], 'days': int(len(ics)),
         'ic': round(float(ics.mean()), 4), 'icPos': round(float((ics > 0).mean()), 3), 't': round(t_stat, 2),
         'spread': round(float(np.expm1(spreads.mean())) * 100, 2),   # 前 10% 減後 10%，20 日超額報酬（%）
+        'periods': periods,
     }
     # 正式模型：用到最後一個有答案的日子
     final = fit(list(range(first, last_label + 1, 3)))
@@ -175,7 +192,7 @@ def main():
         'valid': valid,
         'importance': {k: round(v / tot, 3) for k, v in sorted(imp.items(), key=lambda x: -x[1])},
         'scores': scores,
-        'note': '分數 1 到 99：模型預測未來 20 個交易日相對全市場的強弱排名，99 最看好。valid 是沒參與訓練期間的成績。',
+        'note': '分數 1 到 99：模型預測未來 20 個交易日相對全市場的強弱排名，99 最看好。valid 是沒參與訓練期間的成績；periods 將驗證期分三段，至少兩段 IC 為正才建議採用。',
     }
     with open(OUT, 'w') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))

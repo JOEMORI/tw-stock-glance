@@ -130,6 +130,7 @@ test('Brier、涵蓋率、到期前不計分', () => {
   assert.ok(Math.abs(s.base.brier - 0.25) < 1e-9); assert.ok(Math.abs(s.base.skill) < 1e-9);
   assert.strictEqual(s.base.cov50, 1); assert.strictEqual(s.base.ok, false);
   assert.ok(Math.abs(s.analog.brier - 0.04) < 1e-9); assert.strictEqual(s.analog.ok, true); assert.strictEqual(s.analog.hit, 1);
+  assert.strictEqual(s.analog.independentSessions, 8, 'Brier 與校準使用 8 個不重疊預測日');
   assert.ok(/比擲硬幣準/.test(verdictOf('analog', s.analog)));
   assert.ok(/累積中/.test(verdictOf('base', { n: 5 })));
   assert.strictEqual(MIN_N, 30);
