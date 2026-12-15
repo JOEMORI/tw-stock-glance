@@ -2669,7 +2669,7 @@ async function buildBriefNow() {
   };
   $('briefTop').innerHTML = b.top.length ? b.top.map((x, i) => li(x, i)).join('') : '<li class="brief-empty">今天沒有需要特別處理的事。</li>';
   $('briefMore').hidden = !b.rest.length;
-  $('briefMoreT').textContent = `其他 ${b.rest.length} 件`;
+  $('briefMoreT').textContent = `還有 ${b.rest.length} 件`;
   $('briefRest').innerHTML = b.rest.map((x) => li(x)).join('');
   const r = p?.regime;
   $('briefPulse').innerHTML = r ? `<span class="muted small">大盤體質</span><b class="${r.tone}">${esc(r.label)}</b><span class="muted small">站上月線 ${r.last.above.toFixed(0)}%・新高 ${r.last.nh}／新低 ${r.last.nl}</span>` : '';

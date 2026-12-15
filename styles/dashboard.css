@@ -379,7 +379,14 @@ td.chg small { display: block; font-size: 12px; opacity: .8; }
 .brief-list a { color: inherit; }
 .brief-top li { font-size: 15px; }
 .brief details { margin-top: 6px; }
-.brief details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.brief details summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 14px; border: 1px solid var(--pill); font-size: 14px; color: var(--ink); background: var(--card); }
+.brief details summary::-webkit-details-marker { display: none; }
+.brief details summary:hover { border-color: var(--ink); }
+.brief details summary .bm-open, .brief details summary .bm-close { font-size: 13px; color: var(--muted); }
+.brief details summary .bm-open::after { content: ' ▾'; }
+.brief details summary .bm-close::after { content: ' ▴'; }
+.brief details:not([open]) .bm-close, .brief details[open] .bm-open { display: none; }
+.brief details[open] summary { margin-bottom: 8px; }
 .brief-empty { color: var(--muted); padding: 6px 0; }
 .tag.warn { border-color: #B45309; color: #B45309; }
 .pb-inline { display: inline-flex; gap: 8px; align-items: baseline; }
