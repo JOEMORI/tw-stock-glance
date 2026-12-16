@@ -584,3 +584,7 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .ck-row > span { display: inline-flex; align-items: center; gap: 6px; }
 .ck-h { min-width: 7em; color: var(--muted); }
 .ck-sw { display: inline-block; width: 22px; height: 0; }
+
+#earnQ:empty { display: none; }
+#earnQ { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.eq-row { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }

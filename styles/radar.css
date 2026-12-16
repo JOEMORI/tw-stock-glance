@@ -134,3 +134,16 @@
 .scan-tbl .muted { white-space: nowrap; }
 .scan-tbl .sn { color: var(--ink); }
 #secPick [data-pk-panel] { margin-top: 12px; }
+
+/* 大盤體質明細與資料品質 */
+.health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
+.health-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; }
+.health-item b { font-size: 20px; font-weight: 600; }
+.health-note { margin: 10px 0 0; }
+.health-note.warn { padding: 8px 10px; border-left: 3px solid var(--ma1); background: color-mix(in srgb, var(--ma1) 6%, transparent); }
+
+/* 策略研究室 */
+.lab-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0; }
+.lab-form input { min-height: 36px; padding: 6px 10px; margin-left: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; width: 12em; }
+.lab-v { white-space: nowrap; }
+.lab-v.ok, .lab-v.bad { font-weight: 600; }

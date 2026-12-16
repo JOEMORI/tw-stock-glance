@@ -8,6 +8,7 @@ import { WHO, instDays, ranking, flowByGroups, streakOf as streakOfFn } from './
 import { readWarn, ensureWarn, warnOf, warnTag, warnLine } from './lib/warn.js';
 import { entryCheck, entryBacktest } from './lib/entry.js';
 import { fundCheck, yrsText, valuePrices } from './lib/fund.js';
+import { loadQuality, earningsQuality, isFinancial } from './lib/quality.js';
 import { ensureMopsHistory, ensurePeHistory, fundSnapshot } from './lib/backfill.js';
 import { sizePosition, DEFAULT_COSTS } from './lib/twrules.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
@@ -136,6 +137,7 @@ function setTab(t) {
   state.tab = t;
   for (const sec of document.querySelectorAll('#main > section[data-tab]')) sec.classList.toggle('tab-off', sec.dataset.tab !== t);
   for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+  if (t === 'fund') renderQuality(); // 財報三表只在打開這頁時查
   if (t === 'chart') window.dispatchEvent(new Event('resize')); // K 線圖藏起來時寬度是 0，切回來重排
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
@@ -2430,7 +2432,38 @@ function renderValPrice() {
     <p class="muted small">這是用歷史本益比推的價位，不是預測；公司轉型或市場評價改變時會失準，不構成投資建議。</p>`;
 }
 
+// ---------- 盈餘品質 ----------
+const yi = (v) => (v == null ? '–' : `${(v / 1e8).toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) >= 1e10 ? 0 : 1, minimumFractionDigits: 0 })} 億`);
+async function renderQuality() {
+  const el = $('earnQ');
+  const id = state.cur;
+  if (!id || state.tab !== 'fund' || !/^[1-9]\d{3}$/.test(id)) { if (el.dataset.id !== id) el.innerHTML = ''; return; }
+  if (el.dataset.id === id && el.innerHTML) return;
+  el.dataset.id = id;
+  const head = (s) => `<div class="row-between"><h4>盈餘品質：賺的錢有沒有收到現金</h4><span class="muted small">${s}</span></div>`;
+  const industry = (state.info[id]?.industries || []).join('、');
+  el.innerHTML = head('讀取財報中');
+  let q;
+  try { q = earningsQuality(isFinancial(industry) ? [] : await loadQuality(id), { industry }); } catch (e) {
+    if (state.cur === id) { el.innerHTML = head('') + `<p class="muted small">${esc(e.message)}</p>`; el.dataset.id = ''; }
+    return;
+  }
+  if (state.cur !== id) return;
+  if (q.status === 'na') { el.innerHTML = head('') + `<p class="muted small">${esc(q.why)}。</p>`; return; }
+  const pc = (v) => (v == null ? '–' : sPct(v, 0));
+  const cell = (k, v, s) => `<div class="vp"><span class="muted small">${k}</span><b class="num">${v}</b><span class="muted small num">${s}</span></div>`;
+  el.innerHTML = head(`截至 ${q.label}・來源 FinMind`) + `<div class="vp-row eq-row">
+    ${cell('營業現金流（近四季）', yi(q.ocf), `同期淨利 ${yi(q.ni)}`)}
+    ${cell('每賺 1 元收到現金', q.cashRatio == null ? '–' : `${q.cashRatio.toFixed(2)} 元`, q.cashRatio == null ? (q.ni != null && q.ni <= 0 ? '近四季虧損，不計算' : '資料不足') : '1 元左右或以上較好')}
+    ${cell('自由現金流（近四季）', yi(q.fcf), `設備投資 ${yi(q.capex == null ? null : Math.abs(q.capex))}`)}
+    ${cell('應收帳款年增', pc(q.arYoy), `單季營收年增 ${pc(q.revYoy)}${q.arDays == null ? '' : `・約 ${Math.round(q.arDays)} 天收款`}`)}
+    ${cell('存貨年增', pc(q.invYoy), `單季營收年增 ${pc(q.revYoy)}`)}
+  </div>
+  ${q.flags.map((f) => `<p class="small warn-note">${esc(f)}。</p>`).join('')}${q.arYoy == null && q.invYoy == null ? '<p class="muted small">應收帳款與存貨這次沒查到，之後打開會再補，目前只看得到現金流。</p>' : !q.flags.length && !q.note ? '<p class="muted small">沒有看到明顯的警訊。</p>' : ''}${q.note ? `<p class="muted small">${esc(q.note)}。</p>` : ''}`;
+}
+
 function renderFund() {
+  renderQuality();
   const el = $('fundSum');
   const f = state.cur ? fundOf(state.cur) : null;
   if (!f || f.status === 'na') {

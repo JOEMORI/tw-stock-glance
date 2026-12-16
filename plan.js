@@ -8,6 +8,8 @@ import { analyze, sma } from './lib/indicators.js';
 import { readMarket, ensureMarket, readDetail } from './lib/market.js';
 import { patchData } from './lib/patch.js';
 import { initHolidays } from './lib/holidays.js';
+import { liquidity } from './lib/market-health.js';
+const fmt1 = (v) => (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1));
 import { $, esc, fmtP, fmtInt, sPct, tone, palette, md } from './lib/format.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { sizePosition, roundTrip, DEFAULT_COSTS } from './lib/twrules.js';
@@ -196,6 +198,7 @@ function renderPlan() {
   const maxLoss = Math.round(S.ps.maxLoss * f);
   const size = sizePosition({ entry: p.entry, stop: p.stop, maxLoss, capital: S.ps.capital, lotMode: S.ps.lotMode, costs: c });
   S.cur.size = size;
+  const liq = liquidity(S.cur.bars, { shares: size.shares });
   const win = size.shares ? roundTrip(p.entry, p.target, size.shares, c).net : null;
   const shares = size.shares ? (size.shares % 1000 === 0 ? `${size.shares / 1000} 張` : `${fmtInt(size.shares)} 股`) : '0';
   const card = (k, v, s, cls = '') => `<div class="pcard"><span class="k">${k}</span><span class="v num ${cls}">${v}</span><span class="s num">${s}</span></div>`;
@@ -211,8 +214,9 @@ function renderPlan() {
       ${card('建議部位', shares, size.shares ? '約 NT$' + fmtInt(size.cost) : esc(size.reason || ''))}
       ${card('觸停損虧損（含成本）', size.shares ? 'NT$' + fmtInt(size.lossAtStop) : '–', '上限 NT$' + fmtInt(maxLoss) + (f < 1 ? `（大盤${S.pulse.regime.label}，原上限 × ${f}）` : ''), 'down')}
       ${card('達目標獲利（含成本）', win == null ? '–' : 'NT$' + fmtInt(win), `手續費 ${c.discount} 折、證交稅 0.3%`, 'up')}
+      ${liq ? card('平均每日成交', liq.avgValue >= 1e8 ? `${fmt1(liq.avgValue / 1e8)} 億` : `${fmtInt(liq.avgValue / 1e4)} 萬`, liq.share == null ? `近 ${liq.days} 日` : `建議部位佔 ${(liq.share * 100) < 0.01 ? '不到 0.01' : (liq.share * 100).toFixed(2)}%`) : ''}
     </div>
-    ${[...p.warnings, ...riskWarnings(p)].map((w) => `<p class="pnote warn">${esc(w)}</p>`).join('')}`;
+    ${[...p.warnings, ...riskWarnings(p), ...(liq?.warnings || [])].map((w) => `<p class="pnote warn">${esc(w)}</p>`).join('')}`;
 }
 // 波動與跳空：停損是不是比明天的正常波動還窄、這檔是不是常跳空
 function riskWarnings(p) {

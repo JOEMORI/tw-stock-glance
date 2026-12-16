@@ -3,7 +3,10 @@ import { fetchWithTimeout } from './lib/net.js';
 initScale();
 // 情報雷達頁：全市場公告篩選、觀察清單、關鍵字、各類消息的事後影響
 import { getWatchlist, getObserve, setObserve, getKeywords, setKeywords, getSettings } from './lib/storage.js';
-import { getStockInfo } from './lib/api.js';
+import { getStockInfo, loadStock } from './lib/api.js';
+import { toCandles, adjustDividends } from './lib/indicators.js';
+import { DEFAULT_COSTS } from './lib/twrules.js';
+import { runLab } from './lib/strategy-lab.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { readMarket, ensureMarket } from './lib/market.js';
 import { loadForeignHolding } from './lib/qfii.js';
@@ -23,7 +26,10 @@ import { initSectorsUI } from './lib/sectors-ui.js';
 import { scanMarket } from './lib/nextday.js';
 import { scanRows, setupTags, SCAN_HEAD } from './lib/scan-ui.js';
 import { getModels } from './lib/predict.js';
-import { pulseOf } from './lib/pulse.js';
+import { pulseOf, breadthSeries, regime } from './lib/pulse.js';
+import { breadthSummary, marketDataQuality } from './lib/market-health.js';
+import { initHolidays, closedName } from './lib/holidays.js';
+import { lastReadyTime } from './lib/time.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -412,6 +418,74 @@ function renderRotation() {
     return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${esc(t.name)}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、') || '–'}</td></tr>`;
   }).join('');
 }
+// ---------- 策略研究室 ----------
+async function runStrategyLab(ids) {
+  if (state.labBusy) return;
+  state.labBusy = true;
+  const out = $('labOut');
+  const stocks = [];
+  let done = 0, failed = 0;
+  const queue = ids.slice();
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      try {
+        const d = await loadStock(id, { lite: true });
+        stocks.push({ id, bars: adjustDividends(toCandles(d.price || []), d.div || []).candles });
+      } catch (e) { failed++; }
+      out.innerHTML = `<p class="muted small">讀取日 K ${++done}/${ids.length}</p>`;
+    }
+  };
+  try {
+    await Promise.all([worker(), worker(), worker()]);
+    const { planSettings = {} } = await chrome.storage.sync.get('planSettings');
+    const costs = { ...DEFAULT_COSTS, discount: Number(planSettings.discount) || DEFAULT_COSTS.discount, minFee: Number(planSettings.minFee ?? DEFAULT_COSTS.minFee) || 0 };
+    renderLab(runLab(stocks, { costs }), ids, failed);
+  } catch (e) { out.innerHTML = `<p class="empty">計算失敗：${esc(e.message)}</p>`; } finally { state.labBusy = false; }
+}
+function renderLab(r, ids, failed) {
+  if (!r.stocks) { $('labOut').innerHTML = '<p class="empty">沒有足夠的日 K（至少要約半年）。</p>'; return; }
+  const p = (v) => (v == null ? '–' : `<span class="${tone(v)}">${sPct(v, 2)}</span>`);
+  const one = ids.length === 1;
+  $('labNote').textContent = `${one ? nameOf(ids[0]) : `${r.stocks} 檔自選股`}・${r.from.replaceAll('-', '/')} 到 ${r.to.replaceAll('-', '/')}`;
+  $('labOut').innerHTML = `<div class="table-box"><table class="tbl"><thead><tr><th class="l">規則</th><th>次數</th><th>賺錢比例</th><th>平均淨報酬</th><th>隨便買</th><th>多賺</th><th>較舊 60% 多賺</th><th>較新 40% 多賺</th><th>最慘一筆</th><th class="l">結論</th></tr></thead><tbody>${r.rows.map((x) => `<tr>
+    <td class="l">突破 ${x.look} 日高，抱 ${x.hold} 天</td><td class="num">${x.n}</td><td class="num">${x.win == null ? '–' : Math.round(x.win * 100) + '%'}</td><td class="num">${p(x.ret)}</td><td class="num">${p(x.base)}</td><td class="num">${p(x.excess)}</td>
+    <td class="num">${p(x.older.excess)} <span class="muted small">${x.older.n} 次</span></td><td class="num">${p(x.newer.excess)} <span class="muted small">${x.newer.n} 次</span></td><td class="num">${p(x.worst)}</td><td class="l"><span class="lab-v ${x.verdict.key}">${esc(x.verdict.label)}</span></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small">「隨便買」是${r.rows[0].pooled ? '同一天買進同一批股票的平均' : '這一檔任何一天照同樣方式買賣的平均'}。前後兩段都要 30 次以上、都有多賺、而且每週結果夠穩定，才算「前後段都有效」。${one ? '單一檔兩年的突破次數通常太少，結論多半是樣本不足，建議用全部自選股測。' : '自選股是現在挑的，常常本來就是漲過的股票，「平均淨報酬」會偏高，請看「多賺」。'}${failed ? `有 ${failed} 檔讀取失敗沒算進去。` : ''}過去有效不代表以後有效。</p>`;
+}
+$('labWatch').addEventListener('click', () => {
+  const ids = state.watch.filter((id) => /^[1-9]\d{3}$/.test(id));
+  if (ids.length) runStrategyLab(ids); else $('labOut').innerHTML = '<p class="empty">自選股裡沒有可以測的普通股。</p>';
+});
+$('labForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = $('labCode').value.trim().slice(0, 4);
+  if (/^[1-9]\d{3}$/.test(id)) runStrategyLab([id]); else $('labOut').innerHTML = '<p class="empty">請輸入四碼股票代號。</p>';
+});
+
+// ---------- 大盤體質明細與資料品質 ----------
+function renderHealth(m = state.healthMkt || state.market) {
+  if (!m?.dates?.length) return;
+  state.healthMkt = m;
+  const bs = breadthSeries(m);
+  const b = breadthSummary(bs);
+  const r = regime(bs);
+  const expected = new Date(lastReadyTime()).toISOString().slice(0, 10);
+  const q = marketDataQuality(m, { isClosed: (d) => !!closedName(d), expected });
+  $('healthDate').textContent = `資料日期 ${md(q.date)}`;
+  const item = (k, v, s) => `<div class="health-item"><span class="muted small">${k}</span><b class="num">${v}</b><span class="muted small num">${s}</span></div>`;
+  $('healthBody').innerHTML = !b || !r ? '<p class="muted small">至少要 21 個交易日的行情才能計算。</p>' : [
+    item('大盤體質', `<span class="${r.tone}">${esc(r.label)}</span>`, '看月線、新高新低、5 日變化'),
+    item('站上月線', `${b.above.toFixed(0)}%`, b.change5 == null ? '還不能和 5 天前比' : `比 5 天前${b.change5 >= 0 ? '多' : '少'} ${Math.abs(b.change5).toFixed(0)} 個百分點`),
+    item('上漲／下跌', `<span class="up">${b.adv}</span>／<span class="down">${b.dec}</span>`, `平盤 ${b.flat} 檔`),
+    item('創 20 日新高／新低', `<span class="up">${b.nh}</span>／<span class="down">${b.nl}</span>`, `共計算 ${b.n} 檔`),
+  ].join('');
+  $('healthNote').className = q.status === 'warning' ? 'health-note warn' : 'health-note muted small';
+  $('healthNote').textContent = q.status === 'warning'
+    ? `資料有缺：${q.issues.join('；')}。下次打開會自動重抓，補齊前上面的數字可能不準。`
+    : `資料完整：最近 ${q.days} 個交易日都有，最新一天 ${q.stocks} 檔。`;
+}
+
 async function init() {
   loadThemes(async (u) => { const r = await fetchWithTimeout(u, { cache: 'no-cache' }, 15_000); if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { state.themes = d; renderThemes(); if (state.ww && !state.ww.err) loadWatch(); });
   const { convention } = await getSettings();
@@ -424,6 +498,8 @@ async function init() {
   try { await loadBuiltin(); state.fine = fineAll((await chrome.storage.sync.get('clsOverride')).clsOverride || {}); } catch (e) { state.fine = null; }
   state.clsOv = (await chrome.storage.sync.get('clsOverride')).clsOverride || {};
   state.ui = (await chrome.storage.local.get('uiCollapsed')).uiCollapsed || {};
+  renderHealth();
+  initHolidays().then(() => renderHealth()).catch(() => { /* 沒有休市表就只看週末 */ });
   renderRotation();
   sectorsUI.render();
   renderThemes();
@@ -431,7 +507,7 @@ async function init() {
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); runScan(); } }).catch(() => {});
+  ensureMarket().then((m) => { renderHealth(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); runScan(); } }).catch(() => {});
 }
 init();
 

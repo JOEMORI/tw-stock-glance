@@ -1,5 +1,19 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-16　v3.5.0 策略研究室與盈餘品質
+- lib/strategy-lab.js：runLab 回傳四組規則；對照組多檔時用同日全部股票平均（至少 8 檔），單檔用自己任何一天的平均。判定把同一週的超額報酬合成一個數字再算 t，門檻 2.5（四組同時比）；純隨機走勢測試判成有效的比例在 4% 以下。
+- 用 45 檔大型股真實兩年日 K 試跑（2024-12-16 到 2026-12-15）：四組各 384 到 786 筆，多賺 0.20% 到 1.33%，t 最高 1.85，全部判「優勢不穩定」。
+- lib/quality.js：公開資訊觀測站個股三表（ajax_t164sb03、05）欄位齊全，但連續查詢常被安全機制擋，不硬繞；改用 FinMind 不帶 token 查三個資料集。現金流量表是累計、損益表是單季。存 eq:<代號>，資產負債表沒拿到記 part，之後再補；402 共用 fmBlock 停 1 小時。
+- 台積電 2026 前三季營業現金流 24,021 億元，FinMind 與公開資訊觀測站一致。
+
+## 2026-12-16　v3.4.0 併入外部 3.3.0 的一部分
+- 使用者上傳 ChatGPT 改的 3.3.0，它從自己的 3.1.0 分岔，沒有 macro.js、planFetch、圖例。所以以 main 的 3.1.1 為底，只搬需要的功能，不做整包合併。
+- lib/market-health.js（新）：breadthSummary、marketDataQuality、liquidity。資料品質改看每天檔數對中位數（少 10% 以上算缺）、平日扣掉休市後的缺日、lastReadyTime 對照的新鮮度；只看最近 61 天，更舊的本來就分次補。
+- market.js：fetchPrices 在櫃買還沒公布時會只回上市，ensureMarket 直接記 ok，那天就永遠缺上櫃。加 MIN_STOCKS 1300（和 scripts/history.mjs 同一個門檻），不足就不存、不記 ok；已存的不足日子刪掉 mktIndex 記號，下次重抓。readMarket、ensureMarket 多回傳 closed。
+- storage.js：restoreSharded 讀回 watchlistV2 分片，齊全才寫回 watchlist 並清掉分片；同時存在時取聯集。
+- 日 K 的 volume 是張（analyze 已換算）。外部 liquidityMetrics 用 close×volume 少乘 1,000；測試改用真實台積電資料驗證金額量級。
+- 外部版問題：backtestBreakout 從訊號日收盤開始算報酬（t+1 的日報酬含隔夜跳空）；var95 只取虧損日的分位數，模擬平均高估約 24%；突破用未還原收盤，減資會誤判成突破；modelHealth、earningsQuality、backtestRule 沒有任何頁面使用。
+
 ## 2026-12-15　v3.1.1
 - 使用者看不懂圖上的橘線（Kronos 中位數路徑）。加 #chartKey 圖例，線樣用 CSS border 畫出和圖上相同的實線、虛線、點線與顏色；預測列只在日 K 出現，Kronos 有資料才列。chartNote 刪掉與圖例重複的句子。
 

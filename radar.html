@@ -30,6 +30,12 @@
   </nav>
 
 
+  <section class="card" id="marketHealth">
+    <div class="row-between"><h2 class="sec-title">大盤體質</h2><span id="healthDate" class="muted small num"></span></div>
+    <div id="healthBody" class="health-grid"><p class="muted small">全市場行情下載完成後計算。</p></div>
+    <p id="healthNote" class="health-note muted small" role="status"></p>
+  </section>
+
   <section class="card tr" id="trCard">
     <div class="row-between"><h2 class="sec-title">題材中心</h2><span id="trNote" class="muted small"></span></div>
     <p class="muted small">把題材熱度、相對大盤的輪動、產業資金和驗證資料放在同一區。各分頁使用同一組全市場行情，不重複呈現相似的題材摘要。</p>
@@ -89,6 +95,17 @@
       <div id="wwBody"><p class="empty">掃描中…</p></div>
     </div>
     <div data-pk-panel="movers" hidden><div id="pkMovers"><p class="empty">題材資料載入中</p></div></div>
+  </section>
+
+  <section class="card" id="secLab">
+    <div class="row-between"><h2 class="sec-title">策略研究室</h2><span id="labNote" class="muted small"></span></div>
+    <p class="muted small">驗證「收盤突破前 20 日或 60 日最高價就買」過去兩年有沒有用：隔天開盤買、抱 5 天或 10 天收盤賣，每筆扣手續費、證交稅和 0.2% 滑價，再跟「同一天隨便買」比較。</p>
+    <form id="labForm" class="lab-form">
+      <button class="btn" type="button" id="labWatch">用全部自選股測</button>
+      <label class="lab-one">或只測一檔 <input id="labCode" list="stockList" inputmode="numeric" placeholder="代號，例如 2330" aria-label="股票代號"></label>
+      <button class="btn" type="submit">測這一檔</button>
+    </form>
+    <div id="labOut" aria-live="polite"></div>
   </section>
 
   <div class="radar">
