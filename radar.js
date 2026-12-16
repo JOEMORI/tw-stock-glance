@@ -28,6 +28,10 @@ import { scanRows, setupTags, SCAN_HEAD } from './lib/scan-ui.js';
 import { getModels } from './lib/predict.js';
 import { pulseOf, breadthSeries, regime } from './lib/pulse.js';
 import { breadthSummary, marketDataQuality } from './lib/market-health.js';
+import { scanAnomalies, marketDepth, KINDS } from './lib/anomaly.js';
+import { loadChains, spreadOf, SPREAD } from './lib/chain.js';
+import { readArchive } from './lib/archive.js';
+import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 
@@ -280,9 +284,11 @@ async function renderThemes() {
   const contentTabs = ['stage', 'clusters', 'valid', 'how'];
   $('trBody').hidden = !contentTabs.includes(tab);
   $('rotPanel').hidden = tab !== 'rotation';
+  $('chainPanel').hidden = tab !== 'chain';
   $('sectorPanel').hidden = tab !== 'sectors';
   if (tab === 'rotation') { renderRotation(); return; }
   if (tab === 'sectors') { sectorsUI.render(); return; }
+  if (tab === 'chain') { renderChain(); return; }
   const d = state.themes;
   if (!d) {
     // 新族群的本機部分不需要 GitHub 的資料
@@ -418,6 +424,83 @@ function renderRotation() {
     return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${esc(t.name)}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、') || '–'}</td></tr>`;
   }).join('');
 }
+// ---------- 今日異常 ----------
+async function renderAnomaly(m = state.healthMkt || state.market) {
+  if (!m?.dates?.length || m.dates.length < 30) return;
+  let r;
+  try {
+    const days = instDays(await readArchive().catch(() => []));
+    r = scanAnomalies(m, { catOf: (id) => state.fine?.[id] || '', days });
+  } catch (e) { $('anoBody').innerHTML = `<p class="empty">計算失敗：${esc(e.message)}</p>`; return; }
+  if (!r) return;
+  $('anoNote').textContent = `資料日期 ${md(r.date)}・過去表現用最近 ${r.days} 個交易日${r.instDays < r.days ? `，法人資料目前 ${r.instDays} 天` : ''}`;
+  const mine = new Set([...state.watch, ...state.observe]);
+  const past = (s) => {
+    const tail = s.verdict.key === 'few' ? `，目前 ${s.n} 次` : `：${s.n} 次，5 天後平均${s.ex >= 0 ? '贏' : '輸'}大盤 ${Math.abs(s.ex).toFixed(1)}%，贏的機率 ${Math.round(s.win * 100)}%`;
+    return `<span class="ano-v ${s.verdict.key}">${esc(s.verdict.label)}</span><span class="muted small num">${tail}</span>`;
+  };
+  const why = (k, x) => k === 'volUp' || k === 'volDown' ? `量 ${x.x.toFixed(1)} 倍` : k === 'lone' ? `${esc(x.cat)} ${x.n} 檔只有 ${Math.round(x.up * 100)}% 贏大盤` : `5 日 ${sPct(x.r5 * 100, 1)}，法人${x.ratio >= 0 ? '買超' : '賣超'}占量 ${Math.abs(x.ratio * 100).toFixed(0)}%`;
+  $('anoBody').innerHTML = `<div class="ano-grid">${Object.entries(KINDS).map(([k, d]) => {
+    const all = r.today[k].slice().sort((a, b) => mine.has(b.id) - mine.has(a.id) || Math.abs(b.x ?? b.ratio ?? b.r1) - Math.abs(a.x ?? a.ratio ?? a.r1));
+    const li = (x) => `<li>${trLink(x.id, nameOf(x.id))}${mine.has(x.id) ? ' <span class="tag small">自選</span>' : ''} <span class="num ${tone(x.r1)}">${sPct(x.r1 * 100, 1)}</span> <span class="muted small">${why(k, x)}</span></li>`;
+    return `<div class="ano"><div class="row-between"><h3 class="sub-title">${esc(d.label)}</h3><b class="num">${all.length} 檔</b></div>
+      <p class="muted small">${esc(d.rule)}</p><p class="ano-past">${past(r.stats[k])}</p>
+      ${all.length ? `<ul>${all.slice(0, 8).map(li).join('')}</ul>${all.length > 8 ? `<details open><summary class="small">其他 ${all.length - 8} 檔</summary><ul>${all.slice(8, 60).map(li).join('')}</ul></details>` : ''}` : '<p class="muted small">今天沒有</p>'}</div>`;
+  }).join('')}</div>
+  <p class="muted small">過去表現：出現後隔天收盤買、再抱 5 個交易日，減掉同期全市場平均。至少要橫跨 12 段不重疊的期間、30 次以上才下結論。只列日均成交 2,000 萬元以上的股票。${r.ref.n ? `對照：突破時同類股也一起漲的有 ${r.ref.n} 次，之後平均${r.ref.ex >= 0 ? '贏' : '輸'}大盤 ${Math.abs(r.ref.ex).toFixed(1)}%。` : ''}</p>`;
+}
+$('anoBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
+
+// ---------- 產業鏈 ----------
+async function chainCalc() {
+  const m = state.healthMkt || state.market;
+  const key = `${m.dates.at(-1)}:${m.dates.length}`;
+  if (state.chainCalc?.key === key) return state.chainCalc;
+  const days = instDays(await readArchive().catch(() => []));
+  const flow = days.length >= 5 && days.at(-1).date === m.dates.at(-1) ? cumulate(days, m, { who: 'all', n: 5 }) : null;
+  const calc = spreadOf(m, flow);
+  const chains = await loadChains();
+  const all = chains.list.flatMap((c) => c.segs.map((g) => ({ c, g, r: calc(g.ids) }))).filter((x) => x.r);
+  state.chainCalc = { key, chains, all, calc, flow: !!flow };
+  return state.chainCalc;
+}
+const stTag = (k) => (k ? `<span class="sp ${k}" title="${esc(SPREAD[k].hint)}">${SPREAD[k].label}</span>` : '<span class="muted small">家數太少</span>');
+async function renderChain() {
+  const m = state.healthMkt || state.market;
+  if (!m?.dates || m.dates.length < 30) { $('chainBody').innerHTML = '<p class="empty">全市場行情下載中，完成後才會出現。</p>'; return; }
+  let k;
+  try { k = await chainCalc(); } catch (e) { $('chainBody').innerHTML = `<p class="empty">計算失敗：${esc(e.message)}</p>`; return; }
+  if (!k.chains.list.length) { $('chainBody').innerHTML = '<p class="empty">產業鏈分類讀取失敗，請重新載入插件。</p>'; return; }
+  $('chainNote').textContent = `行情 ${md(m.dates.at(-1))}・分類更新於 ${k.chains.generated.replaceAll('-', '/')}`;
+  const yi = (v) => (v == null ? '–' : `${v >= 0 ? '+' : '−'}${Math.abs(v / 1e8).toFixed(Math.abs(v) >= 1e9 ? 0 : 1)} 億`);
+  // 同一批公司常同時列在好幾個產業，四成以上重複的只留漲最多的那個
+  const picked = [];
+  const hot = k.all.filter((x) => x.r.state === 'wide' && !/^其他/.test(x.g.name)).sort((a, b) => b.r.ex5 - a.r.ex5).filter((x) => { const ids = x.r.members.map((y) => y.id); if (picked.some((p) => ids.filter((y) => p.has(y)).length >= ids.length * 0.4)) return false; picked.push(new Set(ids)); return true; }).slice(0, 10);
+  $('chainHot').innerHTML = hot.length ? hot.map((x) => `<button type="button" class="chain-chip" data-chain="${x.c.code}"><b>${esc(x.g.name)}</b><span class="muted small">${esc(x.c.name)}${x.g.stage ? '・' + esc(x.g.stage) : ''}</span><span class="num up">多漲 ${x.r.ex5.toFixed(1)}%</span>${x.r.before && x.r.before !== 'wide' ? '<span class="tag small">剛轉強</span>' : ''}</button>`).join('') : '<p class="muted small">目前沒有 6 家以上、多數公司一起贏大盤的環節。</p>';
+  const sel = $('chainSel');
+  if (!sel.options.length) sel.innerHTML = k.chains.list.map((c) => `<option value="${c.code}">${esc(c.name)}</option>`).join('');
+  const want = state.chainCode || (k.chains.list.some((c) => c.code === 'D000') ? 'D000' : k.chains.list[0].code);
+  sel.value = want;
+  const rows = k.all.filter((x) => x.c.code === want);
+  const member = (x) => `<li>${trLink(x.id, nameOf(x.id))} <span class="num ${tone(x.r5)}">5 日 ${sPct(x.r5, 1)}</span></li>`;
+  let stage = null;
+  $('chainBody').innerHTML = rows.length ? `<div class="table-box"><table class="tbl chain-tbl"><thead><tr><th class="l">環節</th><th>家數</th><th>5 日比大盤</th><th>贏大盤的公司</th><th>前三名</th><th>其他公司</th><th>法人 5 日</th><th class="l">5 天前</th><th class="l">現在</th></tr></thead><tbody>${rows.map(({ g, r }) => {
+    const head = g.stage !== stage && g.stage ? `<tr class="chain-stage"><td class="l" colspan="9">${esc(g.stage)}</td></tr>` : '';
+    stage = g.stage;
+    const ex = (v) => (v == null ? '–' : `<span class="${tone(v)}">${sPct(v, 1)}</span>`);
+    const subs = (g.subs || []).filter((s) => s.name !== g.name).map((s) => ({ s, r: k.calc(s.ids) })).filter((x) => x.r && x.r.n >= 3).sort((a, b) => b.r.ex5 - a.r.ex5);
+    return `${head}<tr><td class="l"><details><summary>${esc(g.name)}</summary><div class="chain-more">${subs.length ? `<p class="small">細項比大盤：${subs.slice(0, 12).map((x) => `${esc(x.s.name)} <span class="num ${tone(x.r.ex5)}">${sPct(x.r.ex5, 1)}</span>`).join('、')}</p>` : ''}<ul>${r.members.slice(0, 24).map(member).join('')}</ul>${r.members.length > 24 ? `<p class="muted small">依成交金額列前 24 家，共 ${r.members.length} 家</p>` : ''}${g.us?.length ? `<p class="muted small">國外同業（官方名單，有些已被併購）：${esc(g.us.join('、'))}</p>` : ''}</div></details></td>
+      <td class="num">${r.n}</td><td class="num">${ex(r.ex5)}</td><td class="num">${Math.round(r.up * 100)}%</td><td class="num">${ex(r.leadEx)}</td><td class="num">${ex(r.restEx)}</td><td class="num ${tone(r.amt)}">${yi(r.amt)}</td><td class="l">${r.before === r.state ? '<span class="muted small">相同</span>' : stTag(r.before)}</td><td class="l">${stTag(r.state)}</td></tr>`;
+  }).join('')}</tbody></table></div><p class="muted small">前三名是近 20 日成交金額最大的三家。一家公司可能同時在好幾個環節。${k.flow ? '' : '法人資料還在累積，補齊後才會出現法人欄。'}這裡描述的是已經發生的漲跌，不預測下一個輪到誰。</p>` : '<p class="empty">這個產業沒有足夠的行情。</p>';
+}
+$('chainSel').addEventListener('change', (e) => { state.chainCode = e.target.value; renderChain(); });
+$('chainPanel').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-chain]');
+  if (c) { state.chainCode = c.dataset.chain; renderChain().then(() => $('chainSel').scrollIntoView({ behavior: 'smooth', block: 'center' })); return; }
+  const b = e.target.closest('[data-open]');
+  if (b) open(b.dataset.open);
+});
+
 // ---------- 策略研究室 ----------
 async function runStrategyLab(ids) {
   if (state.labBusy) return;
@@ -470,6 +553,8 @@ function renderHealth(m = state.healthMkt || state.market) {
   const bs = breadthSeries(m);
   const b = breadthSummary(bs);
   const r = regime(bs);
+  let d = null;
+  try { d = marketDepth(m); } catch (e) { /* 只少三格 */ }
   const expected = new Date(lastReadyTime()).toISOString().slice(0, 10);
   const q = marketDataQuality(m, { isClosed: (d) => !!closedName(d), expected });
   $('healthDate').textContent = `資料日期 ${md(q.date)}`;
@@ -478,6 +563,9 @@ function renderHealth(m = state.healthMkt || state.market) {
     item('大盤體質', `<span class="${r.tone}">${esc(r.label)}</span>`, '看月線、新高新低、5 日變化'),
     item('站上月線', `${b.above.toFixed(0)}%`, b.change5 == null ? '還不能和 5 天前比' : `比 5 天前${b.change5 >= 0 ? '多' : '少'} ${Math.abs(b.change5).toFixed(0)} 個百分點`),
     item('上漲／下跌', `<span class="up">${b.adv}</span>／<span class="down">${b.dec}</span>`, `平盤 ${b.flat} 檔`),
+    d ? item('站上 5 日／60 日線', `${d.above5 == null ? '–' : d.above5.toFixed(0) + '%'}／${d.above60 == null ? '–' : d.above60.toFixed(0) + '%'}`, d.above5 != null && d.above60 != null ? (d.above5 - d.above60 > 15 ? '短線比中線強，反彈中' : d.above60 - d.above5 > 15 ? '短線比中線弱，拉回中' : '短線和中線差不多') : '天數不足') : '',
+    d?.top10 != null ? item('成交集中度', `前 10 檔 ${d.top10.toFixed(0)}%`, `前 50 檔 ${d.top50.toFixed(0)}%・近期平均 ${d.usual10.toFixed(0)}%`) : '',
+    d?.vol != null ? item('市場波動', d.volPct == null ? '歷史不足' : d.volPct >= 80 ? '偏高' : d.volPct <= 20 ? '偏低' : '普通', `年化 ${d.vol.toFixed(0)}%${d.volPct == null ? '' : `，高於近 ${d.volDays} 天的 ${Math.round(d.volPct)}%`}`) : '',
     item('創 20 日新高／新低', `<span class="up">${b.nh}</span>／<span class="down">${b.nl}</span>`, `共計算 ${b.n} 檔`),
   ].join('');
   $('healthNote').className = q.status === 'warning' ? 'health-note warn' : 'health-note muted small';
@@ -500,6 +588,7 @@ async function init() {
   state.ui = (await chrome.storage.local.get('uiCollapsed')).uiCollapsed || {};
   renderHealth();
   initHolidays().then(() => renderHealth()).catch(() => { /* 沒有休市表就只看週末 */ });
+  renderAnomaly();
   renderRotation();
   sectorsUI.render();
   renderThemes();
@@ -507,7 +596,7 @@ async function init() {
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { renderHealth(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); runScan(); } }).catch(() => {});
+  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); runScan(); } }).catch(() => {});
 }
 init();
 
@@ -561,4 +650,7 @@ $('sortSeg').addEventListener('click', (e) => {
   renderScanTbl();
 });
 $('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a')) location.href = 'plan.html#' + encodeURIComponent(tr.dataset.id); });
+// 從個股頁「看這條產業鏈」連過來
+const chainHash = location.hash.match(/^#chain=([0-9A-Z]{4})$/);
+if (chainHash) { state.chainCode = chainHash[1]; setTimeout(() => { $('trTabs').querySelector('[data-tr="chain"]').click(); $('trCard').scrollIntoView({ block: 'start' }); }, 0); }
 if (location.hash === '#secPick') setTimeout(() => $('pickTabs').querySelector('[data-pk="scan"]').click(), 0);

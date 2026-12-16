@@ -9,7 +9,8 @@ import { readWarn, ensureWarn, warnOf, warnTag, warnLine } from './lib/warn.js';
 import { entryCheck, entryBacktest } from './lib/entry.js';
 import { fundCheck, yrsText, valuePrices } from './lib/fund.js';
 import { loadQuality, earningsQuality, isFinancial } from './lib/quality.js';
-import { ensureMopsHistory, ensurePeHistory, fundSnapshot } from './lib/backfill.js';
+import { loadChains, positions, posName, peerGroups, rankIn, finOf, drivers } from './lib/chain.js';
+import { ensureMopsHistory, ensurePeHistory, fundSnapshot, readPrefix } from './lib/backfill.js';
 import { sizePosition, DEFAULT_COSTS } from './lib/twrules.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
 import { loadBroker, loadBranchDetail, isForeignBroker, brokerPageUrl, branchPageUrl } from './lib/broker.js';
@@ -35,7 +36,7 @@ import { pulseOf, journalItems, QUAD } from './lib/pulse.js';
 import { evaluateAll, getHoldings, getPlans, CLOSED } from './lib/tracking.js';
 import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
 import { findSetups, LABEL as SETUP_LABEL, MIN_BARS as SETUP_MIN } from './lib/nextday.js';
-import { getModels, stockForecast, recordOf, forecastItems } from './lib/predict.js';
+import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, MODELS as PMODELS, verdictOf, MIN_N as PRED_MIN } from './lib/predlog.js';
 import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
@@ -138,6 +139,7 @@ function setTab(t) {
   for (const sec of document.querySelectorAll('#main > section[data-tab]')) sec.classList.toggle('tab-off', sec.dataset.tab !== t);
   for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
   if (t === 'fund') renderQuality(); // 財報三表只在打開這頁時查
+  if (t === 'rel') renderChainCard();
   if (t === 'chart') window.dispatchEvent(new Event('resize')); // K 線圖藏起來時寬度是 0，切回來重排
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
@@ -303,7 +305,7 @@ function renderRelations() {
           ? `<span class="rel-meta num"><span>${e.kind === 'us' ? '美股 ' : ''}${md(m.date)} 收盤</span><span>5 日 <span class="${tone(m.r5)}">${sPct(m.r5, 1)}</span></span><span>相關 ${fmtCorr(m.corr)}（上週 ${fmtCorr(m.corrPrev)}）</span></span>`
           : '';
         const clickable = e.kind !== 'tw' || e.id === 'TAIEX';
-        return `<div class="rel${clickable ? ' rel-click' : ''}"${clickable ? ` data-ent="${esc(JSON.stringify({ kind: e.kind, id: e.id, name: e.name, q: e.q || e.kw }))}" title="點開看走勢"` : ''}><span class="rel-tag">${esc(e.rel)} · ${where}</span><span class="rel-name">${e.kind === 'tw' && e.id !== 'TAIEX' ? stockLink(e.id, e.name) : esc(e.name || e.id)} <span class="rel-id num">${esc(e.id)}</span></span>${price}${meta}${e.why ? `<span class="rel-why">${esc(e.why)}</span>` : ''}<button type="button" class="rel-del" data-key="${esc(entityKey(e))}" aria-label="移除關聯 ${esc(e.name || e.id)}">×</button></div>`;
+        return `<div class="rel${clickable ? ' rel-click' : ''}"${clickable ? ` data-ent="${esc(JSON.stringify({ kind: e.kind, id: e.id, name: e.name, q: e.q || e.kw }))}" title="點開看走勢"` : ''}><span class="rel-tag">${esc(e.rel)} · ${where}</span>${e.kind === 'fx' || e.id === 'TAIEX' ? '' : `<span class="rel-src" title="${e.builtin ? '建立插件時依公司法說會與新聞整理，不是公司逐條確認的名單' : '你自己加的'}">${e.builtin ? '整理自法說會與新聞' : '你自己加的'}</span>`}<span class="rel-name">${e.kind === 'tw' && e.id !== 'TAIEX' ? stockLink(e.id, e.name) : esc(e.name || e.id)} <span class="rel-id num">${esc(e.id)}</span></span>${price}${meta}${e.why ? `<span class="rel-why">${esc(e.why)}</span>` : ''}<button type="button" class="rel-del" data-key="${esc(entityKey(e))}" aria-label="移除關聯 ${esc(e.name || e.id)}">×</button></div>`;
       }).join('')
     : '<span class="empty">尚未設定關聯對象，可在下方新增</span>';
   const scored = rows.filter((r) => r.m && r.m.corr != null && r.e.kind !== 'fx').sort((x, y) => y.m.corr - x.m.corr);
@@ -2170,7 +2172,7 @@ function journalToday() {
       const r = recordOf(fcOf(id));
       if (r && Object.keys(r).length) preds[id] = r;
     }
-    await recordPreds(latest, preds).catch(() => {});
+    await recordPreds(latest, preds, { version: modelVersion(state.models || {}) }).catch(() => {});
     renderScore();
   }, 1500);
 }
@@ -2440,8 +2442,10 @@ async function renderQuality() {
   if (!id || state.tab !== 'fund' || !/^[1-9]\d{3}$/.test(id)) { if (el.dataset.id !== id) el.innerHTML = ''; return; }
   if (el.dataset.id === id && el.innerHTML) return;
   el.dataset.id = id;
-  const head = (s) => `<div class="row-between"><h4>盈餘品質：賺的錢有沒有收到現金</h4><span class="muted small">${s}</span></div>`;
-  const industry = (state.info[id]?.industries || []).join('、');
+  const head = (s) => `<div class="row-between"><h4>財報品質：現金、負債與本錢賺多少</h4><span class="muted small">${s}</span></div>`;
+  // 有些公司的官方產業別是「其他」（例如海悅），細分類才看得出是建設業
+  state.fine ||= fineAll(state.clsOv || {});
+  const industry = [...(state.info[id]?.industries || []), state.fine[id] || ''].join('、');
   el.innerHTML = head('讀取財報中');
   let q;
   try { q = earningsQuality(isFinancial(industry) ? [] : await loadQuality(id), { industry }); } catch (e) {
@@ -2457,12 +2461,77 @@ async function renderQuality() {
     ${cell('每賺 1 元收到現金', q.cashRatio == null ? '–' : `${q.cashRatio.toFixed(2)} 元`, q.cashRatio == null ? (q.ni != null && q.ni <= 0 ? '近四季虧損，不計算' : '資料不足') : '1 元左右或以上較好')}
     ${cell('自由現金流（近四季）', yi(q.fcf), `設備投資 ${yi(q.capex == null ? null : Math.abs(q.capex))}`)}
     ${cell('應收帳款年增', pc(q.arYoy), `單季營收年增 ${pc(q.revYoy)}${q.arDays == null ? '' : `・約 ${Math.round(q.arDays)} 天收款`}`)}
+    ${cell('負債比', q.debtRatio == null ? '–' : `${q.debtRatio.toFixed(0)}%`, q.debtRatio == null ? '資料不足' : `${q.debtRatio0 == null ? '' : `去年同季 ${q.debtRatio0.toFixed(0)}%・`}借款 ${yi(q.debt)}`)}
+    ${cell('ROIC（近四季）', q.roic == null ? '–' : `${q.roic.toFixed(1)}%`, q.roic == null ? '不適用或資料不足' : '每投入 100 元本錢，本業一年賺幾元')}
     ${cell('存貨年增', pc(q.invYoy), `單季營收年增 ${pc(q.revYoy)}`)}
   </div>
   ${q.flags.map((f) => `<p class="small warn-note">${esc(f)}。</p>`).join('')}${q.arYoy == null && q.invYoy == null ? '<p class="muted small">應收帳款與存貨這次沒查到，之後打開會再補，目前只看得到現金流。</p>' : !q.flags.length && !q.note ? '<p class="muted small">沒有看到明顯的警訊。</p>' : ''}${q.note ? `<p class="muted small">${esc(q.note)}。</p>` : ''}`;
 }
 
+// ---------- 為什麼變好或變差 ----------
+// 交易所每季全市場損益表，本機就有，不另外查詢
+async function renderDrivers() {
+  const el = $('driverBox');
+  const id = state.cur;
+  if (!id || !/^[1-9]\d{3}$/.test(id)) { el.innerHTML = ''; return; }
+  const fq = await readPrefix('fq:').catch(() => ({}));
+  if (state.cur !== id) return;
+  const d = drivers(fq, id);
+  if (!d) { el.innerHTML = ''; return; }
+  const sg = (v) => `${v >= 0 ? '+' : '−'}${yi(Math.abs(v))}`;
+  const better = d.diff >= 0;
+  const turn = d.op0 <= 0 && d.op > 0 ? '轉虧為盈' : d.op0 > 0 && d.op <= 0 ? '由盈轉虧' : d.op0 < 0 && d.op < 0 ? (better ? '虧損縮小' : '虧損擴大') : better ? '變好' : '變差';
+  const max = Math.max(...d.parts.map((p) => Math.abs(p.v)), 1);
+  el.innerHTML = `<div class="row-between"><h4>本業${turn}的原因</h4><span class="muted small">${d.label} 和去年同季比</span></div>
+    <p>營業利益 <b class="num">${yi(d.op)}</b>，去年同季 ${yi(d.op0)}，${better ? '增加' : '減少'} ${yi(Math.abs(d.diff))}。${d.main ? `主要因為<b>${d.main.label}</b>` : ''}${d.drag ? `，但${d.drag.label}抵銷了一部分` : ''}。</p>
+    <div class="drv">${d.parts.map((p) => `<span>${p.label}</span><span class="drv-bar"><i class="${p.v >= 0 ? 'pos' : 'neg'}" style="width:${Math.max(1, (Math.abs(p.v) / max) * 100).toFixed(1)}%"></i></span><b class="num ${tone(p.v)}">${sg(p.v)}</b>`).join('')}</div>
+    <p class="muted small">單季毛利率：${d.gms.map((x) => `${x.label} ${x.gm.toFixed(1)}%`).join(' → ')}${d.trend === 'up' ? '，連續走升' : d.trend === 'down' ? '，<b>連續下滑</b>' : ''}。三項加起來等於營業利益的變化；費用含其他收益及費損。只看本業，不含業外與匯兌。</p>`;
+}
+// ---------- 產業鏈位置與同環節競爭力 ----------
+async function renderChainCard() {
+  const id = state.cur;
+  if (!id || state.tab !== 'rel') return;
+  const el = $('chBody');
+  if (!/^[1-9]\d{3}$/.test(id)) { el.innerHTML = '<p class="muted small">這檔不是一般公司，沒有產業鏈資料。</p>'; $('chNote').textContent = ''; return; }
+  const [fq, chains] = await Promise.all([readPrefix('fq:').catch(() => ({})), loadChains()]);
+  if (state.cur !== id) return;
+  if (state.finKey !== fq) { state.finKey = fq; state.finMemo = new Map(); }
+  const fins = (x) => { if (!state.finMemo.has(x)) state.finMemo.set(x, finOf(fq, x)); return state.finMemo.get(x); };
+  state.fine ||= fineAll(state.clsOv || {});
+  const pos = positions(chains, id);
+  const uniq = [...new Set(pos.filter((p) => p.sub || !pos.some((q) => q.sub && q.chain === p.chain && q.seg === p.seg)).map(posName))];
+  const where = uniq.length ? `<p class="ch-pos">${uniq.slice(0, 6).map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}${uniq.length > 6 ? ` <span class="muted small">另外還有 ${uniq.length - 6} 個環節</span>` : ''}</p>` : '<p class="muted small">櫃買中心的產業鏈平台沒有列這家公司。</p>';
+  const groups = peerGroups(chains, id, fins, state.fine);
+  if (!groups.length) {
+    $('chNote').textContent = '';
+    const ind = (state.info[id]?.industries || []).join('、');
+    el.innerHTML = where + `<p class="muted small">${isFinancial(ind) ? '金融業沒有毛利率，這裡的比法不適用。' : fins(id) ? '同環節有財報的公司不到 5 家，不排名。' : '財報資料還不足四季，補齊後才會出現。'}</p>`;
+    return;
+  }
+  if (state.chFor !== id) { state.chFor = id; state.chPick = 0; }
+  const g = groups[Math.min(state.chPick, groups.length - 1)];
+  const r = rankIn(g, id, fins);
+  $('chNote').textContent = `近四季，截至 ${r.me.label}`;
+  const pp = (v) => (v == null ? '' : `一年${v >= 0 ? '增加' : '減少'} ${Math.abs(v).toFixed(1)} 個百分點`);
+  const cell = (i) => i.rank == null ? `<div class="vp"><span class="muted small">${i.label}</span><b>–</b><span class="muted small">資料不足</span></div>`
+    : `<div class="vp"><span class="muted small">${i.label}</span><b class="num">第 ${i.rank}<small> / ${i.n} 家</small></b><span class="small num">${i.value.toFixed(1)}%・中位數 ${i.median.toFixed(1)}%</span><span class="muted small num">${pp(i.chg) || '&nbsp;'}</span></div>`;
+  const trend = r.down.length && !r.up.length ? `一年來<b>退步</b>：${r.down.join('、')}。` : r.up.length && !r.down.length ? `一年來<b>進步</b>：${r.up.join('、')}。` : r.up.length ? `一年來${r.up.join('、')}進步，${r.down.join('、')}退步。` : '一年來變化不大。';
+  const rows = r.rows.slice().sort((a, b) => b.rev - a.rev);
+  const show = rows.slice(0, 12);
+  if (!show.some((x) => x.id === id)) show.push(rows.find((x) => x.id === id));
+  const c1 = (v, d = 1) => (v == null ? '–' : v.toFixed(d) + '%');
+  el.innerHTML = `${where}
+    ${groups.length > 1 ? `<div class="seg ch-seg" role="group" aria-label="比較範圍">${groups.slice(0, 8).map((x, i) => `<button type="button" data-ch="${i}" aria-pressed="${x === g}">${esc(x.short.length > 14 ? x.short.slice(0, 13) + '…' : x.short)} ${x.ids.length} 家</button>`).join('')}</div>` : `<p class="muted small">比較範圍：${esc(g.name)}，${g.ids.length} 家${g.src === 'plugin' ? '（官方分類太籠統，改用插件的細分類）' : ''}</p>`}
+    <div class="vp-row eq-row">${r.items.map(cell).join('')}</div>
+    <p>${trend}</p>
+    <div class="table-box"><table class="tbl num"><thead><tr><th class="l">公司</th><th>近四季營收</th><th>占比</th><th>營收成長</th><th>毛利率</th><th>一年變化</th><th>營益率</th><th>一年變化</th></tr></thead><tbody>${show.map((x) => `<tr${x.id === id ? ' class="self"' : ''}><td class="l">${x.id === id ? `<b>${esc(nameOf(x.id))}</b>` : stockLink(x.id, nameOf(x.id))} <span class="muted small">${x.id}</span></td><td>${yi(x.rev)}</td><td>${c1(x.share)}</td><td class="${tone(x.growth)}">${x.growth == null ? '–' : sPct(x.growth, 1)}</td><td>${c1(x.gm)}</td><td class="${tone(x.gmChg)}">${x.gmChg == null ? '–' : (x.gmChg >= 0 ? '+' : '−') + Math.abs(x.gmChg).toFixed(1)}</td><td>${c1(x.om)}</td><td class="${tone(x.omChg)}">${x.omChg == null ? '–' : (x.omChg >= 0 ? '+' : '−') + Math.abs(x.omChg).toFixed(1)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small">${rows.length > 12 ? `依營收列前 12 家${rows.indexOf(rows.find((x) => x.id === id)) >= 12 ? '和本股' : ''}。` : ''}營收是整家公司的，不是只有這個產品，產品線多的公司占比會偏大。占比只算台灣上市櫃公司，不是全球市占。${g.us.length ? `國外同業（官方名單，有些已被併購）：${esc(g.us.join('、'))}。` : ''}這裡只比財務數字，技術、專利、客戶關係看不出來。${g.code ? ` <a href="radar.html#chain=${g.code}">看這條產業鏈的資金動向</a>` : ''}</p>`;
+}
+$('chBody').addEventListener('click', (e) => { const b = e.target.closest('[data-ch]'); if (b) { state.chPick = Number(b.dataset.ch); renderChainCard(); } });
+
 function renderFund() {
+  renderDrivers();
+  renderChainCard();
   renderQuality();
   const el = $('fundSum');
   const f = state.cur ? fundOf(state.cur) : null;

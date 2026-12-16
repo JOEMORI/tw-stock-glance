@@ -147,3 +147,30 @@
 .lab-form input { min-height: 36px; padding: 6px 10px; margin-left: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; width: 12em; }
 .lab-v { white-space: nowrap; }
 .lab-v.ok, .lab-v.bad { font-weight: 600; }
+
+/* 今日異常 */
+.ano-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 12px 0; }
+.ano { min-width: 0; padding: 12px 14px; border: 1px solid var(--line-soft); }
+.ano ul, .chain-more ul { list-style: none; margin: 6px 0; padding: 0; }
+.ano li { padding: 4px 0; }
+.ano p { margin: 4px 0; }
+.ano-past { padding: 6px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+.ano-v { font-weight: 600; }
+.ano-v.few, .ano-v.none { font-weight: 500; color: var(--muted); }
+/* 產業鏈 */
+.chain-hot { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.chain-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.chain-chip:hover { border-color: var(--ink); }
+.chain-sel { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.chain-sel select { min-height: 36px; padding: 4px 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+.chain-tbl td.l { white-space: normal; min-width: 90px; }
+.chain-tbl td:first-child { min-width: 220px; }
+.chain-tbl td { vertical-align: top; }
+.chain-tbl summary { cursor: pointer; }
+.chain-stage td { background: var(--ground); font-weight: 600; }
+.chain-more { margin: 6px 0; max-width: 560px; }
+.chain-more ul { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.sp { display: inline-block; padding: 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.sp.wide, .sp.second { border-color: var(--up); color: var(--up); }
+.sp.weak { border-color: var(--down); color: var(--down); }
+.sp.lead { border-color: var(--ma1); color: var(--ma1); }

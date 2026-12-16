@@ -36,6 +36,12 @@
     <p id="healthNote" class="health-note muted small" role="status"></p>
   </section>
 
+  <section class="card" id="secAnomaly">
+    <div class="row-between"><h2 class="sec-title">今日異常</h2><span id="anoNote" class="muted small"></span></div>
+    <p class="muted small">全市場和平常不一樣的股票。每一種都附上過去出現後的實際表現，沒有明顯影響的也照實寫。這是提醒去看，不是買賣訊號。</p>
+    <div id="anoBody"><p class="empty">全市場行情下載完成後計算。</p></div>
+  </section>
+
   <section class="card tr" id="trCard">
     <div class="row-between"><h2 class="sec-title">題材中心</h2><span id="trNote" class="muted small"></span></div>
     <p class="muted small">把題材熱度、相對大盤的輪動、產業資金和驗證資料放在同一區。各分頁使用同一組全市場行情，不重複呈現相似的題材摘要。</p>
@@ -43,6 +49,7 @@
       <button type="button" data-tr="stage" aria-pressed="true">題材階段</button>
       <button type="button" data-tr="rotation" aria-pressed="false">輪動強弱</button>
       <button type="button" data-tr="sectors" aria-pressed="false">族群與法人</button>
+      <button type="button" data-tr="chain" aria-pressed="false">產業鏈</button>
       <button type="button" data-tr="clusters" aria-pressed="false">可能的新族群</button>
       <button type="button" data-tr="valid" aria-pressed="false">訊號驗證</button>
       <button type="button" data-tr="how" aria-pressed="false">怎麼看</button>
@@ -53,6 +60,14 @@
       <p class="muted small ww-sub">以題材成分股每日平均報酬和全市場比較，分成領先、轉弱、改善、落後。最近 5 天換了狀態的題材排在最前面。</p>
       <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>近 20 日比大盤</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
       <p id="rotGap" class="rot-gap small" hidden></p>
+    </div>
+    <div id="chainPanel" hidden>
+      <div class="row-between"><h3 class="sub-title">產業鏈：資金在上中下游的哪一段</h3><span id="chainNote" class="muted small"></span></div>
+      <p class="muted small ww-sub">分類來自櫃買中心的產業價值鏈平台。每個環節看近 5 日比大盤多漲多少、是整個環節都在漲，還是只有成交金額前三名在漲。</p>
+      <h4 class="tr-sub">正在擴散的環節</h4>
+      <div id="chainHot" class="chain-hot"></div>
+      <label class="chain-sel">看一個產業 <select id="chainSel" aria-label="選擇產業"></select></label>
+      <div id="chainBody"></div>
     </div>
     <div id="sectorPanel" hidden>
       <div id="secSectors">

@@ -28,8 +28,8 @@ import { pulseOf, journalItems } from './lib/pulse.js';
 import { THEMES } from './lib/sectors.js';
 import { evaluateAll, getHoldings } from './lib/tracking.js';
 import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
-import { getModels, stockForecast, recordOf, forecastItems } from './lib/predict.js';
-import { evalPreds, loadPredLog, recordPreds, forwardFromMarket } from './lib/predlog.js';
+import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
+import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, settlePreds } from './lib/predlog.js';
 import { inSession, twClock, fetchQuotes, refOf, liveBoard, planCtx, freshEvents, nextLiveTime, addTicks } from './lib/intraday.js';
 import { getPlans } from './lib/tracking.js';
 
@@ -113,7 +113,7 @@ async function dailyRefresh() {
   // 預測：模型資料、成績板（決定哪些模型可以進三件事）
   const models = await getModels().catch(() => ({}));
   let pev = null;
-  try { if (mk) pev = evalPreds(await loadPredLog(), forwardFromMarket(mk)); } catch (e) { /* 略過 */ }
+  try { if (mk) { const log = await loadPredLog(), fwd = forwardFromMarket(mk); pev = evalPreds(log, fwd); await settlePreds(log, fwd); } } catch (e) { /* 略過 */ }
   const preds = {};
   const fcItems = [];
   const { stockinfo: si0 } = await chrome.storage.local.get('stockinfo');
@@ -162,7 +162,7 @@ async function dailyRefresh() {
   await collectConferences({ force: true }).catch(() => {});
   await collectExRights({ force: true }).catch(() => {});
   await chrome.storage.local.set({ revSeen });
-  if (detail?.date) await recordPreds(detail.date, preds).catch(() => {});
+  if (detail?.date) await recordPreds(detail.date, preds, { version: modelVersion(models) }).catch(() => {});
   if (revNews.length) {
     const fmtRev = (v) => (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 億' : Math.round(v / 1e4).toLocaleString('en-US') + ' 萬');
     const pc = (x) => (x == null ? '–' : (x > 0 ? '+' : '') + x.toFixed(1) + '%');
