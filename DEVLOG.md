@@ -1,5 +1,8 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-16　v4.1.1
+- lib/predict.js 新增 factorFails，factorOf 的停用說明改用它。門檻沒變。
+
 ## 2026-12-16　v4.1.0 整理外部 4.0.0
 - 外部 4.0.0 正確接在 3.6.0 後面，只新增 research.html／js 與五個模組，原有 lib 沒動（intraday.js 加了兩個函式）。使用者決定以它為底。
 - 刪除 supply-graph.js，驗證與儲存改寫成 lib/evidence.js（沿用 companyRelations 鍵）。關係固定為「relatedId 是 companyId 的某某」，忽略舊的 direction 欄位，evidenceOf 換邊時對調。

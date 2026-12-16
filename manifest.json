@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "台股收盤速覽",
   "short_name": "收盤速覽",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "description": "收盤後一頁看完自選股並主動提醒：籌碼分析、隔日計畫、5 日價格範圍與持股追蹤。資料來自證交所、櫃買中心、公開資訊觀測站與 Yahoo 財經，不需要帳號或金鑰，自選股不限檔數。",
   "permissions": [
     "storage",
