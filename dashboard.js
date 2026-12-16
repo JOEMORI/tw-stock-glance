@@ -16,6 +16,7 @@ import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
 import { loadBroker, loadBranchDetail, isForeignBroker, brokerPageUrl, branchPageUrl } from './lib/broker.js';
 import { instStats, marginStats, brokerStats, chipSignals, chipVerdict, chipJournal, chipBriefItems, dayTraderScore, DT_LABEL, mergeChipData } from './lib/chips.js';
 import { signalReliability, weakSignal, SIGNAL_DIR, epsYears, analyze, aggregate, sma, levels, breakouts, PERIODS, priceDigits, streak, kd, rsi, macd, signalHistory, SIGNAL_NAMES, alertSignals, quarterly } from './lib/indicators.js';
+import { loadEvidence, saveEvidence, deleteEvidence, validateEvidence, evidenceOf } from './lib/evidence.js';
 import { getRelations, addRelation, removeRelation, relationMetrics, entityKey, getHidden, hasBuiltin } from './lib/relations.js';
 import { ensureMarket, readMarket, ensureDetail, readDetail } from './lib/market.js';
 import { patchData } from './lib/patch.js';
@@ -36,7 +37,7 @@ import { pulseOf, journalItems, QUAD } from './lib/pulse.js';
 import { evaluateAll, getHoldings, getPlans, CLOSED } from './lib/tracking.js';
 import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
 import { findSetups, LABEL as SETUP_LABEL, MIN_BARS as SETUP_MIN } from './lib/nextday.js';
-import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
+import { getModels, stockForecast, recordOf, forecastItems, modelVersion, factorTrusted } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, MODELS as PMODELS, verdictOf, MIN_N as PRED_MIN } from './lib/predlog.js';
 import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
@@ -249,6 +250,12 @@ $('sWatch').addEventListener('click', async () => {
 // ---------- 關聯脈絡 ----------
 async function loadRelations(id) {
   const list = await getRelations(id);
+  // 有來源證據的關係：同一家公司已在清單裡就附在那張卡片，否則自己成一張
+  for (const ev of evidenceOf(await loadEvidence().catch(() => []), id)) {
+    const hit = list.find((e) => e.kind === ev.kind && e.id === ev.other);
+    if (hit) (hit.evidence ||= []).push(ev);
+    else list.push({ kind: ev.kind, id: ev.other, name: ev.name || state.info[ev.other]?.name || ev.other, rel: ev.label, why: '', evidence: [ev], evOnly: true });
+  }
   state.rel[id] = list.map((e) => ({ e, series: state.rel[id]?.find((r) => entityKey(r.e) === entityKey(e))?.series || null, err: null }));
   renderRelations();
   for (const r of state.rel[id]) {
@@ -281,6 +288,10 @@ async function injectAuto(id) {
   if (state.cur === id) renderRelations();
 }
 
+function evHTML(v) {
+  const src = `${v.sourceName}《${v.sourceTitle}》${v.publishedAt ? ' ' + v.publishedAt.replaceAll('-', '/') : ''}`;
+  return `<span class="rel-evi"><b>${esc(v.label)}</b>${v.product ? `・${esc(v.product)}` : ''}${v.share != null ? `・占營收 ${v.share}%` : ''} <span class="tag small">${v.status === 'verified' ? '已核實' : '有來源，未核實'}</span><q>${esc(v.excerpt)}</q><span class="muted small">${v.sourceUrl ? `<a href="${esc(v.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(src)}</a>` : esc(src)} <button type="button" class="link-btn" data-ev-del="${esc(v.id)}">刪除這筆來源</button></span></span>`;
+}
 function renderRelations() {
   const id = state.cur;
   if (!state.rel[id]) {
@@ -305,7 +316,7 @@ function renderRelations() {
           ? `<span class="rel-meta num"><span>${e.kind === 'us' ? '美股 ' : ''}${md(m.date)} 收盤</span><span>5 日 <span class="${tone(m.r5)}">${sPct(m.r5, 1)}</span></span><span>相關 ${fmtCorr(m.corr)}（上週 ${fmtCorr(m.corrPrev)}）</span></span>`
           : '';
         const clickable = e.kind !== 'tw' || e.id === 'TAIEX';
-        return `<div class="rel${clickable ? ' rel-click' : ''}"${clickable ? ` data-ent="${esc(JSON.stringify({ kind: e.kind, id: e.id, name: e.name, q: e.q || e.kw }))}" title="點開看走勢"` : ''}><span class="rel-tag">${esc(e.rel)} · ${where}</span>${e.kind === 'fx' || e.id === 'TAIEX' ? '' : `<span class="rel-src" title="${e.builtin ? '建立插件時依公司法說會與新聞整理，不是公司逐條確認的名單' : '你自己加的'}">${e.builtin ? '整理自法說會與新聞' : '你自己加的'}</span>`}<span class="rel-name">${e.kind === 'tw' && e.id !== 'TAIEX' ? stockLink(e.id, e.name) : esc(e.name || e.id)} <span class="rel-id num">${esc(e.id)}</span></span>${price}${meta}${e.why ? `<span class="rel-why">${esc(e.why)}</span>` : ''}<button type="button" class="rel-del" data-key="${esc(entityKey(e))}" aria-label="移除關聯 ${esc(e.name || e.id)}">×</button></div>`;
+        return `<div class="rel${clickable ? ' rel-click' : ''}"${clickable ? ` data-ent="${esc(JSON.stringify({ kind: e.kind, id: e.id, name: e.name, q: e.q || e.kw }))}" title="點開看走勢"` : ''}><span class="rel-tag">${esc(e.rel)} · ${where}</span>${e.kind === 'fx' || e.id === 'TAIEX' || e.auto || e.evOnly ? '' : `<span class="rel-src" title="${e.builtin ? '建立插件時依公司法說會與新聞整理，不是公司逐條確認的名單' : '你自己加的'}">${e.builtin ? '整理自法說會與新聞' : '你自己加的'}</span>`}<span class="rel-name">${e.kind === 'tw' && e.id !== 'TAIEX' ? stockLink(e.id, e.name) : esc(e.name || e.id)} <span class="rel-id num">${esc(e.id)}</span></span>${price}${meta}${e.why ? `<span class="rel-why">${esc(e.why)}</span>` : ''}${(e.evidence || []).map(evHTML).join('')}${e.evOnly ? '' : `<button type="button" class="rel-del" data-key="${esc(entityKey(e))}" aria-label="移除關聯 ${esc(e.name || e.id)}">×</button>`}</div>`;
       }).join('')
     : '<span class="empty">尚未設定關聯對象，可在下方新增</span>';
   const scored = rows.filter((r) => r.m && r.m.corr != null && r.e.kind !== 'fx').sort((x, y) => y.m.corr - x.m.corr);
@@ -323,6 +334,8 @@ function renderRelations() {
 }
 
 $('relations').addEventListener('click', async (e) => {
+  const ev = e.target.closest('[data-ev-del]');
+  if (ev) { await deleteEvidence(ev.dataset.evDel); loadRelations(state.cur); return; }
   const b = e.target.closest('[data-key]');
   if (!b) {
     const t = e.target.closest('[data-ent]');
@@ -343,6 +356,13 @@ $('relForm').addEventListener('submit', async (e) => {
   if (kind === 'tw' && !/^\d{4,6}[A-Z]?$/.test(id) && id !== 'TAIEX') return ($('relMsg').textContent = '台股請輸入數字代號');
   const name = $('relName').value.trim() || (kind === 'tw' ? state.info[id]?.name : '') || id;
   const ent = { kind, id, name, rel, why: $('relWhy').value.trim() };
+  // 有填來源就一起檢查，不完整先提醒，不會存一半
+  let evidence = null;
+  if (['evSource', 'evTitle', 'evUrl', 'evExcerpt', 'evNote', 'evDate', 'evProduct', 'evShare'].some((k) => $(k).value.trim())) {
+    evidence = { companyId: state.cur, relatedId: id, relatedName: name, relation: $('evType').value, sourceName: $('evSource').value, sourceTitle: $('evTitle').value, sourceUrl: $('evUrl').value, publishedAt: $('evDate').value, product: $('evProduct').value, revenueShare: $('evShare').value, excerpt: $('evExcerpt').value, verificationNote: $('evNote').value, status: $('evNote').value.trim() ? 'verified' : 'needs-review' };
+    const c = validateEvidence(evidence);
+    if (!c.valid) return ($('relMsg').textContent = c.errors.join('；'));
+  }
   $('relMsg').textContent = '查詢 ' + id + ' 中';
   try {
     await loadEntity(ent);
@@ -350,6 +370,7 @@ $('relForm').addEventListener('submit', async (e) => {
     return ($('relMsg').textContent = '查不到 ' + id + '：' + err.message);
   }
   await addRelation(state.cur, ent);
+  if (evidence) await saveEvidence(evidence);
   $('relMsg').textContent = '已加入 ' + name;
   e.target.reset();
   loadRelations(state.cur);
@@ -1771,7 +1792,7 @@ function ovFull(id) {
     fs.n >= 2 ? `<span class="${tone(fs.dir)}">外資連 ${fs.n} ${fs.dir > 0 ? '買' : '賣'}</span>` : null,
     bigD != null && Math.abs(bigD) >= 0.1 ? `大戶 <span class="${tone(bigD)}">${sPct(bigD, 2).replace('%', '')}</span>` : null,
     state.pulse?.rs?.[id] ? `RS <span class="${state.pulse.rs[id].rs >= 80 ? 'up' : state.pulse.rs[id].rs <= 20 ? 'down' : ''}">${state.pulse.rs[id].rs}</span>` : null,
-    state.models?.factor?.status === 'ok' && state.models.factor.scores?.[id] != null ? `多因子 ${state.models.factor.scores[id]}` : null,
+    factorTrusted(state.models?.factor) && state.models.factor.scores?.[id] != null ? `多因子 ${state.models.factor.scores[id]}` : null,
     chipFact(id),
     (() => { const en = entryOf(id); return en?.key === 'go' ? '<b class="up">體檢：可以考慮</b>' : en?.key === 'no' ? '<span class="down">體檢：先別進</span>' : null; })(),
     holdingOf(id) ? '<b>持有</b>' : null,

@@ -5,7 +5,7 @@
 
 - 資料：scripts/history.mjs 回填的全市場日資料（收盤、張數、交易所校正除權息後的當日報酬）。
 - 特徵（每天在全市場內轉成百分位）：5/20/60/120 日報酬、跳過最近一週的 20 日動能、20/60 日波動、
-  波動比、量比、成交值、距 120 日高點、距月線、20 日最大單日漲幅、相對強度；另加全市場站上月線比例與全市場 20 日報酬。
+  波動比、量比、成交值、距 120 日高點、距月線、20 日最大單日漲幅、相對強度。
 - 目標：未來 20 個交易日報酬減全市場平均後的百分位。
 - 驗證：最後約 120 個交易日完全不參與訓練（中間空 20 天避免偷看答案），每天算預測與實際排名的相關係數（IC），
   以及預測前 10% 減後 10% 的實際超額報酬；另分成三個時間段，確認 IC 的正向效果至少出現在兩段。這些成績會一起發布，插件依此決定要不要採用分數。
@@ -22,6 +22,13 @@ MIN_DAYS = 300
 MIN_VALUE = 0.2e8  # 近 20 日平均成交值門檻（元）
 MIN_PRICE = 10
 MIN_STOCKS = int(__import__('os').environ.get('FACTOR_MIN_STOCKS', '50'))   # 每天至少幾檔才算
+
+MARKET = __import__('os').environ.get('FACTOR_MARKET') == '1'
+
+
+def passed(v):
+    """和插件 lib/predict.js 的 factorTrusted 同一個門檻：IC 大於 0.02、t 大於 2、三段至少兩段為正"""
+    return v['ic'] > 0.02 and v['t'] > 2 and sum(p['ic'] > 0 for p in v['periods']) >= 2
 
 
 def load():
@@ -84,6 +91,8 @@ def main():
     mx20 = roll(R, 20, 'max')
     rs = (2 / 3) * r60 + (1 / 3) * r20
     above = (dma > 0).astype(float); above[np.isnan(dma)] = np.nan
+    # 站上月線比例與全市場 20 日報酬：同一天對每檔都一樣，排不出個股強弱，4.1 起預設不用。
+    # FACTOR_MARKET=1 可以加回來做對照。
     breadth = np.nanmean(above, axis=1)
     mkt20 = np.nanmean(r20, axis=1)
 
@@ -91,7 +100,7 @@ def main():
         'r5': r5, 'r20': r20, 'r60': r60, 'r120': r120, 'mom': mom, 'vol20': vol20, 'vol60': vol60, 'vr': vr,
         'volu': volu, 'val20': np.log(val20), 'dhi': dhi, 'dma': dma, 'mx20': mx20, 'rs': rs,
     }
-    names = list(feats) + ['breadth', 'mkt20']
+    names = list(feats) + (['breadth', 'mkt20'] if MARKET else [])
     ok = (val20 >= MIN_VALUE) & (C >= MIN_PRICE) & traded & ~np.isnan(r120)
     X = {k: xs_rank(np.where(ok, v, np.nan)) for k, v in feats.items()}
 
@@ -108,7 +117,7 @@ def main():
             m = ok[t] & ~np.isnan(X['r120'][t])
             if m.sum() < MIN_STOCKS:
                 continue
-            f = np.column_stack([X[k][t, m] for k in feats] + [np.full(m.sum(), breadth[t]), np.full(m.sum(), mkt20[t])])
+            f = np.column_stack([X[k][t, m] for k in feats] + ([np.full(m.sum(), breadth[t]), np.full(m.sum(), mkt20[t])] if MARKET else []))
             out.append((t, np.where(m)[0], f))
         return out
 
@@ -194,9 +203,13 @@ def main():
         'scores': scores,
         'note': '分數 1 到 99：模型預測未來 20 個交易日相對全市場的強弱排名，99 最看好。valid 是沒參與訓練期間的成績；periods 將驗證期分三段，至少兩段 IC 為正才建議採用。',
     }
+    if not passed(valid):
+        # 沒過關就停用：只發布驗證成績，不給分數。每晚照樣重新驗證，哪天過關會自動恢復
+        doc['status'] = 'disabled'
+        doc['scores'] = {}
     with open(OUT, 'w') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
-    print(f"多因子：{len(scores)} 檔；驗證 IC {valid['ic']}（t={valid['t']}，正 {valid['icPos']:.0%}），前後 10% 差 {valid['spread']}%")
+    print(f"多因子（{doc['status']}）：{len(scores)} 檔；驗證 IC {valid['ic']}（t={valid['t']}，正 {valid['icPos']:.0%}），前後 10% 差 {valid['spread']}%")
 
 
 if __name__ == '__main__':

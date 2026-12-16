@@ -18,7 +18,7 @@ import { priceCheck } from './lib/entry.js';
 import { simulate, history } from './lib/timemachine.js';
 import { pulseOf, REGIME } from './lib/pulse.js';
 import { volScale, gapRisk, baseForecast } from './lib/forecast.js';
-import { getModels } from './lib/predict.js';
+import { getModels, factorTrusted } from './lib/predict.js';
 import { scanRows } from './lib/scan-ui.js';
 import { THEMES } from './lib/sectors.js';
 import { savePlan, removePlan, getHoldings, setHoldings, getPlanLog, evaluateAll, planStats, PLAN_STATE, CLOSED } from './lib/tracking.js';
@@ -56,7 +56,7 @@ function runScan() {
   if (!S.market || !S.market.dates.length) return;
   S.scan = scanMarket(S.market, S.info, { minPrice: S.ps.minPrice, minValueYi: S.ps.minValueYi, extra: S.watch });
   try { S.pulse = pulseOf(S.market, THEMES); } catch (e) { S.pulse = null; }
-  const fs = S.models?.factor?.status === 'ok' ? S.models.factor.scores || {} : {};
+  const fs = factorTrusted(S.models?.factor) ? S.models.factor.scores || {} : {};
   for (const h of S.scan.hits) { h.rs = S.pulse?.rs?.[h.id]?.rs ?? null; h.fac = fs[h.id] ?? null; }
   renderPulse();
   if (S.cur) renderPlan();

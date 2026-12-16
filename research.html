@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>研究中心</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/dashboard.css">
+<link rel="stylesheet" href="styles/research.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><span class="eyebrow">RESEARCH</span><h1>研究中心</h1></div>
+    <div class="top-right"><span id="status" role="status"></span><div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div></div>
+  </header>
+  <nav class="pages" aria-label="主要頁面">
+    <a href="dashboard.html" data-page="dashboard"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
+    <a href="radar.html" data-page="radar"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span></a>
+    <a href="weekly.html" data-page="weekly"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
+    <a href="intraday.html" data-page="intraday"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
+    <a href="research.html" data-page="research" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"></path></svg><span class="pg-t"><b>研究中心</b><span>短線波段、持股風險、監控</span></span></a>
+  </nav>
+
+  <div class="cat-seg" id="rTabs" role="tablist" aria-label="研究中心分頁">
+    <button type="button" role="tab" data-r-tab="modes" aria-selected="true">短線與波段</button>
+    <button type="button" role="tab" data-r-tab="portfolio" aria-selected="false">持股風險</button>
+    <button type="button" role="tab" data-r-tab="monitor" aria-selected="false">資料與模型監控</button>
+  </div>
+
+  <section class="card" data-r-panel="modes">
+    <div class="row-between"><h2 class="sec-title">短線與波段分開看</h2><span id="modeNote" class="muted small"></span></div>
+    <form id="modeForm" class="r-form">
+      <label>股票 <input id="modeStock" list="stockList" autocomplete="off" placeholder="代號，例如 2330"></label>
+      <datalist id="stockList"></datalist>
+      <div class="seg" role="group" aria-label="分析方式"><button type="button" data-mode="swing" aria-pressed="true">波段 1 到 20 天</button><button type="button" data-mode="short" aria-pressed="false">短線 15 到 60 分鐘</button></div>
+      <button class="btn" type="submit">分析</button>
+    </form>
+    <div id="modeResult"><p class="empty">輸入股票代號後按「分析」。</p></div>
+  </section>
+
+  <section class="card" data-r-panel="portfolio" hidden>
+    <div class="row-between"><h2 class="sec-title">持股風險</h2><button id="pfRefresh" class="btn" type="button">重新計算</button></div>
+    <p class="muted small">只用你在<a href="plan.html#secTrack">隔日計畫頁的持股</a>填過的股數乘上最新收盤價，不記成交價、不算損益。持股資料存在 Chrome，有開同步時會跟著你的 Google 帳號，不會傳到 GitHub 或其他網站。</p>
+    <div id="pfBody"><p class="empty">計算中</p></div>
+  </section>
+
+  <section class="card" data-r-panel="monitor" hidden>
+    <div class="row-between"><h2 class="sec-title">資料與模型監控</h2><button id="monRefresh" class="btn" type="button">重新檢查</button></div>
+    <div id="monBody"><p class="empty">檢查中</p></div>
+  </section>
+</div>
+<script type="module" src="research.js"></script>
+</body>
+</html>

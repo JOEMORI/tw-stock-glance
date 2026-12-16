@@ -25,7 +25,7 @@ import { loadBuiltin, fineAll } from './lib/classify.js';
 import { initSectorsUI } from './lib/sectors-ui.js';
 import { scanMarket } from './lib/nextday.js';
 import { scanRows, setupTags, SCAN_HEAD } from './lib/scan-ui.js';
-import { getModels } from './lib/predict.js';
+import { getModels, factorTrusted } from './lib/predict.js';
 import { pulseOf, breadthSeries, regime } from './lib/pulse.js';
 import { breadthSummary, marketDataQuality } from './lib/market-health.js';
 import { scanAnomalies, marketDepth, KINDS } from './lib/anomaly.js';
@@ -630,7 +630,7 @@ async function runScan() {
   scanS.scan = scanMarket(state.market, state.info, { minPrice: ps.minPrice, minValueYi: ps.minValueYi, extra: state.watch });
   let pulse = null;
   try { pulse = pulseOf(state.market, THEMES); } catch (e) { /* 資料不足 */ }
-  const fs = scanS.models?.factor?.status === 'ok' ? scanS.models.factor.scores || {} : {};
+  const fs = factorTrusted(scanS.models?.factor) ? scanS.models.factor.scores || {} : {};
   for (const h of scanS.scan.hits) { h.rs = pulse?.rs?.[h.id]?.rs ?? null; h.fac = fs[h.id] ?? null; }
   const c = scanS.scan.counts;
   $('scanNote').textContent = `${scanS.scan.date}・${c.liquid} 檔成交值達標，${c.hits} 檔出現型態`;

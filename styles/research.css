@@ -1,0 +1,22 @@
+/* 研究中心：共用 dashboard.css 的版面、卡片與按鈕，這裡只放這頁才有的 */
+.cat-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-seg button { font: inherit; font-size: 15px; padding: 8px 16px; border: 1px solid var(--pill); background: var(--card); cursor: pointer; }
+.cat-seg button[aria-selected='true'] { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
+.r-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.r-form input { min-height: 36px; width: 13em; padding: 6px 10px; margin-left: 6px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; }
+.r-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin: 12px 0; }
+.r-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; }
+.r-item b { font-size: 20px; font-weight: 600; }
+.card .r-sub { margin: 20px 0 8px; font-size: 15px; font-weight: 700; }
+.r-list { margin: 8px 0; padding-left: 20px; }
+.r-list li { margin: 4px 0; }
+.r-warn { padding: 8px 12px; border-left: 3px solid var(--ma1); background: color-mix(in srgb, var(--ma1) 6%, transparent); margin: 12px 0; }
+.r-warn p { margin: 4px 0; }
+.r-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px 28px; }
+.r-bar { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr 4em; gap: 10px; align-items: center; margin: 8px 0 2px; }
+.r-track { height: 10px; background: var(--line-soft); }
+.r-track i { display: block; height: 100%; background: var(--ink); }
+.r-tag { display: inline-block; padding: 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.r-tag.ok { border-color: var(--ink); }
+.r-tag.warn { border-color: var(--ma1); color: var(--ma1); }
+.r-tbl td.l { white-space: normal; }

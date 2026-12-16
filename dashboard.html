@@ -49,6 +49,7 @@
     <a href="radar.html" data-page="radar"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
     <a href="weekly.html" data-page="weekly"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
     <a href="intraday.html" data-page="intraday"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
+    <a href="research.html" data-page="research"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"></path></svg><span class="pg-t"><b>研究中心</b><span>短線波段、持股風險、監控</span></span></a>
   </nav>
 
 
@@ -222,6 +223,18 @@
             <label>名稱<input id="relName" type="text" autocomplete="off" placeholder="例如 台積電"></label>
             <label>關係<input id="relRel" type="text" autocomplete="off" placeholder="例如 客戶、競爭對手" required></label>
             <label class="wide">為什麼相關（選填）<input id="relWhy" type="text" autocomplete="off"></label>
+            <fieldset class="wide rel-ev">
+              <legend>來源證據（選填，有年報、法說會或公告可以查時再填）</legend>
+              <label>對方是本公司的<select id="evType"><option value="customer">客戶</option><option value="supplier">供應商</option><option value="manufacturing">代工夥伴</option><option value="technology">技術合作</option><option value="competitor">競爭對手</option><option value="alternative">替代供應商</option><option value="other">其他關係</option></select></label>
+              <label>來源<input id="evSource" type="text" autocomplete="off" placeholder="例如 公司年報"></label>
+              <label>文件標題<input id="evTitle" type="text" autocomplete="off" placeholder="例如 114 年度年報"></label>
+              <label>公開日期<input id="evDate" type="date"></label>
+              <label>產品或技術<input id="evProduct" type="text" autocomplete="off"></label>
+              <label>占本公司營收（%）<input id="evShare" type="number" min="0" max="100" step="0.1" placeholder="沒揭露就留白"></label>
+              <label class="wide">網址<input id="evUrl" type="url" autocomplete="off" placeholder="https://"></label>
+              <label class="wide">原文摘錄<input id="evExcerpt" type="text" autocomplete="off" maxlength="1000" placeholder="貼上文件裡的原句，不要寫推測"></label>
+              <label class="wide">核實說明（填了就標為已核實）<input id="evNote" type="text" autocomplete="off" placeholder="例如 已核對年報第 52 頁"></label>
+            </fieldset>
             <button class="btn" type="submit">加入</button>
           </form>
           <p id="relMsg" class="note" role="status"></p>

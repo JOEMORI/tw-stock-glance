@@ -1,5 +1,15 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-16　v4.1.0 整理外部 4.0.0
+- 外部 4.0.0 正確接在 3.6.0 後面，只新增 research.html／js 與五個模組，原有 lib 沒動（intraday.js 加了兩個函式）。使用者決定以它為底。
+- 刪除 supply-graph.js，驗證與儲存改寫成 lib/evidence.js（沿用 companyRelations 鍵）。關係固定為「relatedId 是 companyId 的某某」，忽略舊的 direction 欄位，evidenceOf 換邊時對調。
+- portfolio-risk.js 重寫：betaOf 對全市場等權報酬，120 日；情境二只讓占比最大的產業多跌 10%；回看 250 日。
+- trade-pipeline.js 拿掉 tradeProposals 儲存，toPlan 轉 savePlan，entryMode open、最多 20 天。4.0.0 存過的方案不轉移，資料留在原處不刪。
+- yahooIntradayHistory 一次抓 60 天；完整的一天要 45 根以上、收在 13:20 之後。intraday5m: 快取由 pruneCaches 清掉。
+- 開盤區間突破實測（58 天，台積電、長榮、聯詠）：扣成本後平均每筆 −0.5% 到 −0.7%。
+- 多因子：704 天（2024-01-18 到 2026-12-16）分三個驗證期比較，括號內是 t 值。含大盤指標 IC：0.043（0.56）、−0.021（−0.38）、0.050（0.92）；不含：0.071（1.76）、−0.025（−0.48）、0.040（0.73）。拿掉後只有最近一段變好，兩種都沒有任何一段過關，所以停用。門檻同 factorTrusted，factor_rank.py 沒過關時輸出 status disabled、不含分數。FACTOR_MARKET=1 可重現對照。
+- scripts/check_pages.py 回頭測 4.0.0 會抓到貼邊與沒有樣式的按鈕。
+
 ## 2026-12-16　v3.6.0 市場情報與基本面
 - 使用者拿 ChatGPT 的 4.0 藍圖來問，選擇先做市場情報與基本面，不做盤中雙模式、投資組合風控、七個主選單、手機版。
 - scripts/build_chains.py：抓 ic.tpex.org.tw 每個產業頁，解析上中下游、環節、細項、公司與國外企業 → data/chains.json（47 產業、451 環節、1,960 家，107 KB）。每季手動跑一次。
