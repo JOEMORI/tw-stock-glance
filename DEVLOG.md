@@ -1,5 +1,9 @@
 # 開發日誌：台股收盤速覽
 
+## 2026-12-19　v4.2.0
+- lib/stock-suggest.js：讀各頁原本的 datalist#stockList，拿掉 input 的 list 屬性改用自己的選單。比對：代號開頭；名稱開頭、包含；兩個字以上用 Levenshtein 比名稱裡最接近的一段（2 字只比同長度，3 字以上可差一字，5 字以上可差兩字）。臺換成台、全形轉半形。注音選字中（isComposing）不攔 Enter。表單裡沒有其他必填或數字欄位才在選好後直接送出，否則跳到下一格。
+- lib/macro.js：CBC 補上 116 年日期（央行 2026-12-17 公布）；新增 POWER 期間型事件，和查詢範圍重疊就放在重疊的第一天。事件加 scope，國內為 tw，週報標「國內政策」。
+
 ## 2026-12-16　v4.1.1
 - lib/predict.js 新增 factorFails，factorOf 的停用說明改用它。門檻沒變。
 

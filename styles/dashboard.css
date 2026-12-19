@@ -608,3 +608,13 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .rel-evi { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--line); font-size: 13px; }
 .rel-evi q { flex-basis: 100%; }
 .rel-evi .link-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* 股票候選選單（lib/stock-suggest.js） */
+.sg-box { position: fixed; z-index: 1000; margin: 0; padding: 4px 0; list-style: none; max-height: 320px; overflow-y: auto; background: var(--card); border: 1px solid var(--pill); box-shadow: 0 4px 14px rgba(0,0,0,.12); font-size: 14px; }
+.sg-box li { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; cursor: pointer; }
+.sg-box li:hover, .sg-box li[aria-selected="true"] { background: var(--hover); }
+.sg-code { color: var(--muted); min-width: 4.5em; }
+.sg-name { color: var(--ink); flex: 1; }
+.sg-near { color: var(--muted); font-size: 12px; border: 1px solid var(--line); padding: 0 5px; }
+.sg-box li.sg-none { color: var(--muted); cursor: default; }
+.sg-box li.sg-none:hover { background: none; }

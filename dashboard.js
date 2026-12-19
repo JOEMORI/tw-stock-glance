@@ -41,6 +41,7 @@ import { getModels, stockForecast, recordOf, forecastItems, modelVersion, factor
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, MODELS as PMODELS, verdictOf, MIN_N as PRED_MIN } from './lib/predlog.js';
 import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
+import { installStockSuggest } from './lib/stock-suggest.js';
 
 const LC = window.LightweightCharts;
 
@@ -2949,3 +2950,5 @@ new MutationObserver(() => {
 
 // 字體大小改變：圖表內的字也跟著放大（圖表本身不受整頁縮放影響，滑鼠位置才會對準）
 window.addEventListener('scalechange', () => { const a = state.an[state.cur]; if (a && !a.empty) renderChart(a); if (state.ent?.rows && $('entDlg').open) drawEntity(); });
+
+installStockSuggest();

@@ -177,9 +177,9 @@ async function init() {
     } catch (e) { /* 略過 */ }
   }
   for (const d of settleDates(days[0], days[4])) cal.push({ d, t: '台指期、台指選擇權月結算（結算前後波動常放大）' });
-  // 國際：央行、美國數據、美股休市；美股大型科技股財報（含週末，週五晚上、週六凌晨的事件台股週一反應）
+  // 國際與國內政策：央行、電價審議會、美國數據、美股休市；美股大型科技股財報（含週末，週五晚上、週六凌晨的事件台股週一反應）
   const intlTo = new Date(Date.parse(days[4] + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-  for (const e of macroEvents(days[0], intlTo)) cal.push({ d: e.date, t: e.t, note: e.note, intl: true });
+  for (const e of macroEvents(days[0], intlTo)) cal.push({ d: e.date, t: e.t, note: e.note, intl: true, tw: e.scope === 'tw' });
   const earn = await loadUsEarnings();
   const bigIds = new Set(Object.keys(US_BIG));
   const big = earningsEvents(earn, days[0], intlTo, bigIds);
@@ -187,7 +187,7 @@ async function init() {
   const intlNote = days[4] > MACRO_UNTIL ? '國際行事曆內建到 2027 年底，請更新插件。' : (!earn ? '美股財報日這次沒抓到，稍後重新整理。' : '');
   cal.sort((a, b) => (a.d < b.d ? -1 : 1));
   $('calendar').innerHTML = cal.length
-    ? cal.map((c) => `<div${c.intl ? ' class="intl"' : ''}><span class="muted num">${md(c.d)}（${wd(c.d)}）</span><span>${c.intl ? '<span class="tag-intl">國際</span>' : ''}${esc(c.t)}${c.note ? `<span class="muted small cal-note">${esc(c.note)}</span>` : ''}</span></div>`).join('') + (intlNote ? `<div><span></span><span class="muted small">${esc(intlNote)}</span></div>` : '')
+    ? cal.map((c) => `<div${c.intl ? ' class="intl"' : ''}><span class="muted num">${md(c.d)}（${wd(c.d)}）</span><span>${c.intl ? `<span class="tag-intl">${c.tw ? '國內政策' : '國際'}</span>` : ''}${esc(c.t)}${c.note ? `<span class="muted small cal-note">${esc(c.note)}</span>` : ''}</span></div>`).join('') + (intlNote ? `<div><span></span><span class="muted small">${esc(intlNote)}</span></div>` : '')
     : `<div><span class="muted num">${md(days[0])}–${md(days[4])}</span><span>自選股與關聯公司下週沒有已知的法說會、財報、除權息或營收公布。</span></div>`;
 
   // 摘要

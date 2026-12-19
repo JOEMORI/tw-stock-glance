@@ -22,6 +22,7 @@ import { getModels, factorTrusted } from './lib/predict.js';
 import { scanRows } from './lib/scan-ui.js';
 import { THEMES } from './lib/sectors.js';
 import { savePlan, removePlan, getHoldings, setHoldings, getPlanLog, evaluateAll, planStats, PLAN_STATE, CLOSED } from './lib/tracking.js';
+import { installStockSuggest } from './lib/stock-suggest.js';
 
 const LC = window.LightweightCharts;
 const DEFAULT_PS = { minPrice: 10, minValueYi: 2, capital: 500000, maxLoss: 5000, lotMode: 'lot', discount: 0.6, minFee: 20, byRegime: true };
@@ -536,3 +537,5 @@ async function init() {
   await loadMarketData(false);
 }
 init();
+
+installStockSuggest();

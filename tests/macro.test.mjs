@@ -17,6 +17,18 @@ await test('這週（12/14–12/18）：台灣央行、日銀', () => {
   const t = macroEvents('2026-12-14', '2026-12-18').map((e) => e.t);
   assert.deepEqual(t, ['台灣央行理監事會', '日本央行利率決議']);
 });
+await test('台灣央行 2027 四次，都標成國內', () => {
+  const c = macroEvents('2027-01-01', '2027-12-31').filter((e) => e.t === '台灣央行理監事會');
+  assert.deepEqual(c.map((e) => e.date), ['2027-03-18', '2027-06-17', '2027-09-23', '2027-12-16']);
+  assert.ok(c.every((e) => e.scope === 'tw' && wd(e.date) === 4));
+});
+await test('電價審議會：查詢週和期間重疊才出現，放在重疊的第一天', () => {
+  const w = macroEvents('2027-03-22', '2027-03-27').filter((e) => e.kind === 'policy');
+  assert.equal(w.length, 1); assert.equal(w[0].date, '2027-03-22'); assert.equal(w[0].scope, 'tw');
+  assert.equal(macroEvents('2027-03-15', '2027-03-20').find((e) => e.kind === 'policy').date, '2027-03-16');
+  assert.equal(macroEvents('2027-04-05', '2027-04-10').filter((e) => e.kind === 'policy').length, 0);
+  assert.equal(macroEvents('2027-01-01', '2027-12-31').filter((e) => e.kind === 'policy').length, 2);
+});
 await test('Fed 放在決議日，註明台灣時間隔天凌晨；10 月那次不做決議', () => {
   const j = macroEvents('2027-01-25', '2027-01-29');
   const fed = j.find((e) => e.kind === 'fed');

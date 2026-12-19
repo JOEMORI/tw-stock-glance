@@ -34,6 +34,7 @@ import { readArchive } from './lib/archive.js';
 import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
+import { installStockSuggest } from './lib/stock-suggest.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -654,3 +655,5 @@ $('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[
 const chainHash = location.hash.match(/^#chain=([0-9A-Z]{4})$/);
 if (chainHash) { state.chainCode = chainHash[1]; setTimeout(() => { $('trTabs').querySelector('[data-tr="chain"]').click(); $('trCard').scrollIntoView({ block: 'start' }); }, 0); }
 if (location.hash === '#secPick') setTimeout(() => $('pickTabs').querySelector('[data-pk="scan"]').click(), 0);
+
+installStockSuggest();

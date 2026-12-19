@@ -19,6 +19,7 @@ import { portfolioRisk } from './lib/portfolio-risk.js';
 import { auditDataSources, auditModels, compareModelDrift } from './lib/monitoring.js';
 import { buildTradeProposal, toPlan } from './lib/trade-pipeline.js';
 import { DEFAULT_COSTS } from './lib/twrules.js';
+import { installStockSuggest } from './lib/stock-suggest.js';
 
 initScale();
 const state = { info: {}, mode: 'swing', chains: { list: [] }, fine: {}, market: undefined, ps: {}, seq: 0 };
@@ -247,3 +248,5 @@ async function init() {
   else if (isStock(id)) { $('modeStock').value = id; runMode(); }
 }
 init().catch((e) => setStatus(e.message, true));
+
+installStockSuggest();
