@@ -1,4 +1,4 @@
-// 隔日計畫頁：全市場型態掃描 → 選一檔擬隔日計畫 → 時光機重播。
+// 隔日計畫頁：選一檔擬隔日計畫、追蹤計畫與持股、持股風險。型態掃描在市場頁，時光機在收盤速覽的「訊號準不準」。
 // 行情沿用收盤速覽的資料層（全市場行情、Yahoo 兩年日 K、交易所最新一天補丁），不另外查詢。
 import { initScale, uiScale } from './lib/ui.js';
 initScale();
@@ -13,13 +13,14 @@ const fmt1 = (v) => (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixe
 import { $, esc, fmtP, fmtInt, sPct, tone, palette, md } from './lib/format.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { sizePosition, roundTrip, DEFAULT_COSTS } from './lib/twrules.js';
-import { SETUPS, LABEL, scanMarket, findSetups, makePlan, defaultStop, ENTRY_MODES, MIN_BARS } from './lib/nextday.js';
+import { LABEL, scanMarket, findSetups, makePlan, defaultStop, ENTRY_MODES, MIN_BARS } from './lib/nextday.js';
 import { priceCheck } from './lib/entry.js';
-import { simulate, history } from './lib/timemachine.js';
+import { simulate } from './lib/timemachine.js';
+import { renderPortfolio } from './lib/portfolio-ui.js';
+import { loadBuiltin, fineAll } from './lib/classify.js';
 import { pulseOf, REGIME } from './lib/pulse.js';
 import { volScale, gapRisk, baseForecast } from './lib/forecast.js';
 import { getModels, factorTrusted } from './lib/predict.js';
-import { scanRows } from './lib/scan-ui.js';
 import { THEMES } from './lib/sectors.js';
 import { savePlan, removePlan, getHoldings, setHoldings, getPlanLog, evaluateAll, planStats, PLAN_STATE, CLOSED } from './lib/tracking.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
@@ -66,12 +67,10 @@ function runScan() {
   renderScan();
 }
 
-// 只列自選股（全市場掃描在市場頁的選股）
+// 自選股一列，有型態的寫在旁邊（全市場掃描在市場頁的選股）
 function renderScan() {
-  const hits = (S.scan ? S.scan.hits : []).filter((h) => h.watch);
-  if (!hits.length) { $('scanBody').innerHTML = `<tr><td colspan="7" class="l empty">${S.scan ? '自選股今天沒有掃描型態，仍可查詢任何股票擬計畫' : '還沒有全市場行情'}</td></tr>`; return; }
-  $('scanBody').innerHTML = scanRows(hits, { models: S.models, href: (id) => '#' + encodeURIComponent(id) });
-  if (S.cur) for (const tr of document.querySelectorAll('#scanBody tr[data-id]')) tr.classList.toggle('on', tr.dataset.id === S.cur.id);
+  const hit = Object.fromEntries((S.scan?.hits || []).map((h) => [h.id, h.setups]));
+  $('mine').innerHTML = S.watch.map((id) => `<button type="button" class="pill" data-id="${esc(id)}" aria-current="${id === S.cur?.id}">${esc(S.info[id]?.name || id)}${hit[id]?.length ? ` <span class="muted small">${hit[id].map((s) => esc(LABEL[s])).join('、')}</span>` : ''}</button>`).join('') || '<span class="muted small">還沒有自選股</span>';
 }
 
 // 大盤體質橫幅：判斷、理由、站上月線比例的走勢小圖
@@ -103,10 +102,7 @@ function drawSpark(cv, vals) {
   ctx.stroke();
 }
 
-$('scanBody').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr[data-id]');
-  if (tr) location.hash = tr.dataset.id;
-});
+$('mine').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) location.hash = b.dataset.id; });
 
 // ---------------------------------------------------------------- 個股
 function resolveQuery(q) {
@@ -140,10 +136,9 @@ async function openStock(id) {
     if (a.empty || a.daily.length < 20) { setStatus(name + '：資料不足', true); return; }
     const bars = a.daily;
     const tags = bars.length >= MIN_BARS ? findSetups(bars.map((b) => b.close)).tags : [];
-    S.cur = { id, name, a, bars, tags, plan: null, tm: null, check: priceCheck(bars) };
+    S.cur = { id, name, a, bars, tags, plan: null, check: priceCheck(bars) };
     $('planEmpty').hidden = true;
     $('planBox').hidden = false;
-    $('secTM').hidden = false;
     $('pName').textContent = name;
     const meta = S.info[id] || {};
     $('pMeta').textContent = `${id}・${meta.type === 'tpex' ? '上櫃' : meta.type === 'twse' ? '上市' : ''}${meta.industries?.[0] ? '・' + meta.industries[0] : ''}`;
@@ -163,8 +158,7 @@ async function openStock(id) {
       f.stop.value = ds.split(':')[0];
       f.stopVal.value = ds.startsWith('atr') ? '1.5' : '';
     }
-    for (const tr of document.querySelectorAll('#scanBody tr[data-id]')) tr.classList.toggle('on', tr.dataset.id === id);
-    $('tmOut').innerHTML = '';
+    renderScan();
     setStatus(data.error ? name + '：' + data.error + '（顯示上次資料）' : '', !!data.error);
     renderPlan();
   } catch (e) {
@@ -190,8 +184,6 @@ function renderPlan() {
   const p = makePlan(S.cur.bars, spec);
   S.cur.spec = spec;
   S.cur.plan = p.ok ? p : null;
-  S.cur.tm = null;
-  $('tmOut').innerHTML = '';
   drawChart(S.cur.plan);
   if (!p.ok) { $('planOut').innerHTML = p.errors.map((e) => `<p class="pnote err">${esc(e)}</p>`).join(''); return; }
   const c = costs();
@@ -284,117 +276,35 @@ function drawChart(plan) {
   chart.timeScale().fitContent();
 }
 
-// ---------------------------------------------------------------- 時光機
-$('runTM').addEventListener('click', () => {
-  if (!S.cur || !S.cur.plan) { $('tmOut').innerHTML = '<p class="pnote err">先在上面設定出有效的計畫</p>'; return; }
-  $('runTM').disabled = true;
-  $('tmOut').innerHTML = '<p class="empty">重播中…</p>';
-  setTimeout(() => {
-    try { renderTM(); } catch (e) { $('tmOut').innerHTML = `<p class="pnote err">重播失敗：${esc(e.message)}</p>`; }
-    finally { $('runTM').disabled = false; }
-  }, 20);
-});
-
-const OUTCOME = { target: '<span class="up">目標</span>', stop: '<span class="down">停損</span>', neither: '到期', no_entry: '<span class="muted">沒觸發</span>' };
-
-function renderTM() {
-  const { plan: p, bars, tags, spec } = S.cur;
-  const vs = volScale(bars);
-  const r = simulate(bars, p, { costs: costs(), volScale: vs });
-  if (!r.ok) { $('tmOut').innerHTML = `<p class="pnote err">${esc(r.error)}</p>`; return; }
-  const h = history(bars, spec, tags.length ? tags : null);
-  S.cur.tm = r;
-  S.cur.tmFor = JSON.stringify(spec);
-  const sh = r.share, hc = h.counts;
-  const pc = (v) => (v * 100).toFixed(1) + '%';
-  const card = (k, v, s, cls = '') => `<div class="pcard"><span class="k">${k}</span><span class="v num ${cls}">${v}</span><span class="s num">${s}</span></div>`;
-  const histTitle = tags.length ? `過去出現「${tags.map((t) => LABEL[t]).join('、')}」的日子` : '今天沒有型態，改用過去每一個交易日';
-  $('tmOut').innerHTML = `
-    <div class="tm-bar" role="img" aria-label="重播結果比例">
-      <span class="t" style="width:${sh.target * 100}%"></span><span class="s" style="width:${sh.stop * 100}%"></span>
-      <span class="n" style="width:${sh.neither * 100}%"></span><span class="x" style="width:${sh.no_entry * 100}%"></span>
-    </div>
-    <div class="tm-legend num">
-      <span class="up">先到目標 ${pc(sh.target)}</span><span class="down">先到停損 ${pc(sh.stop)}</span>
-      <span>持有到期 ${pc(sh.neither)}</span><span class="muted">沒觸發進場 ${pc(sh.no_entry)}</span>
-    </div>
-    <p class="tm-verdict">${esc(r.verdict.line)}</p>
-    ${r.verdict.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
-    <div class="pcards">
-      ${card('平均 R（有進場者）', f2(r.avgR), '扣成本後 ' + f2(r.avgRNet), tone(r.avgR))}
-      ${card('平均持有', (r.avgDays ?? 0).toFixed(1) + ' 天', '共 ' + fmtInt(r.triggered) + ' 次進場')}
-      ${card('抽樣基礎', r.poolDays + ' 天', fmtInt(r.replays) + ' 次重播・種子 ' + r.seed + (Math.abs(vs - 1) >= 0.05 ? `・依近期波動 ×${vs.toFixed(2)}` : ''))}
-    </div>
-    <canvas id="tmFan" class="tm-fan"></canvas>
-    <p class="note">深色帶是 25% 到 75%、淺色帶是 5% 到 95% 的收盤價範圍，中線是中位數。</p>
-    <h3>歷史回測：${esc(histTitle)}，套用同一套規則</h3>
-    ${h.fired ? `<p class="num">出現 ${h.fired} 次：<span class="up">到目標 ${hc.target}</span>、<span class="down">到停損 ${hc.stop}</span>、持有到期 ${hc.neither}、沒觸發 ${hc.no_entry}${h.avgR != null ? `；平均 R <span class="${tone(h.avgR)}">${f2(h.avgR)}</span>` : ''}</p>
-    <div class="tbl-wrap tm-hist-wrap"><table class="tbl num">
-      <thead><tr><th class="l">訊號日</th><th class="l">結果</th><th>進場</th><th>出場</th><th>天數</th><th>R</th></tr></thead>
-      <tbody>${h.rows.slice().reverse().map((x) => `<tr><td class="l">${esc(x.date)}</td><td class="l">${OUTCOME[x.outcome]}</td><td>${x.entry == null ? '–' : fmtP(x.entry)}</td><td>${x.exit == null ? '–' : fmtP(x.exit)}</td><td>${x.day ?? '–'}</td><td class="${tone(x.R)}">${x.R == null ? '–' : f2(x.R)}</td></tr>`).join('')}</tbody>
-    </table></div>` : '<p class="empty">兩年內沒有出現過同樣的型態</p>'}
-    <p class="note">K 線已還原除權息。同一根 K 棒同時碰到停損與目標一律算停損；隔天跳空穿過停損或目標以開盤價出場。法說、財報、重大消息可能造成過去兩年沒出現過的走勢。</p>`;
-  drawFan($('tmFan'), r.bands, p);
-}
-
-// 扇形圖（canvas）
-function drawFan(canvas, bands, plan) {
-  const css = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
-  const dpr = (window.devicePixelRatio || 1) * uiScale();
-  const W = canvas.clientWidth, H = canvas.clientHeight;
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
-  const padR = 64, top = 10, bottom = H - 24;
-  const all = bands.flat().concat([plan.stop, plan.target, plan.entry]);
-  let lo = Math.min(...all), hi = Math.max(...all);
-  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
-  const y = (v) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
-  const n = bands.length - 1;
-  const x = (k) => 12 + (k / n) * (W - padR - 24);
-  ctx.strokeStyle = '#F3F1EC'; ctx.fillStyle = css('--muted'); ctx.lineWidth = 1; ctx.textBaseline = 'middle';
-  for (let i = 0; i <= 4; i++) {
-    const v = lo + ((hi - lo) * i) / 4, yy = Math.round(y(v)) + 0.5;
-    ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
-    ctx.fillText(fmtP(v), W - padR + 6, yy);
-  }
-  const area = (i0, i1, alpha) => {
-    ctx.beginPath();
-    bands.forEach((b, k) => (k ? ctx.lineTo(x(k), y(b[i1])) : ctx.moveTo(x(k), y(b[i1]))));
-    for (let k = n; k >= 0; k--) ctx.lineTo(x(k), y(bands[k][i0]));
-    ctx.closePath(); ctx.globalAlpha = alpha; ctx.fillStyle = css('--ma2'); ctx.fill(); ctx.globalAlpha = 1;
-  };
-  area(0, 4, 0.12); area(1, 3, 0.24);
-  ctx.strokeStyle = css('--ma2'); ctx.lineWidth = 2; ctx.beginPath();
-  bands.forEach((b, k) => (k ? ctx.lineTo(x(k), y(b[2])) : ctx.moveTo(x(k), y(b[2]))));
-  ctx.stroke();
-  const hline = (v, color, label) => {
-    ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(0, Math.round(y(v)) + 0.5); ctx.lineTo(W - padR, Math.round(y(v)) + 0.5); ctx.stroke();
-    ctx.setLineDash([]); ctx.fillStyle = color; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-    ctx.fillText(`${label} ${fmtP(v)}`, W - padR - 4, y(v) - 2); ctx.restore();
-  };
-  hline(plan.target, css('--up'), '目標'); hline(plan.entry, css('--ma2'), '進場'); hline(plan.stop, css('--down'), '停損');
-  ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  for (let k = 0; k <= n; k++) ctx.fillText(k ? `第 ${k} 天` : '今天', x(k), H - 6);
-}
-window.addEventListener('resize', () => { if (S.cur?.tm && S.cur.plan && $('tmFan')) drawFan($('tmFan'), S.cur.tm.bands, S.cur.plan); });
-
-
 // ---------------------------------------------------------------- 計畫與持股追蹤
 $('savePlan').addEventListener('click', async () => {
   const c = S.cur;
   if (!c || !c.plan) { $('savePlanMsg').textContent = '先設定出有效的計畫'; return; }
-  const tm = c.tm && c.tmFor === JSON.stringify(c.spec) ? { target: c.tm.share.target, stop: c.tm.share.stop, neither: c.tm.share.neither, no_entry: c.tm.share.no_entry } : null;
+  // 時光機的預估一起存，計畫結束後對答案
+  let tm = null;
+  try { const r = simulate(c.bars, c.plan, { costs: costs(), volScale: volScale(c.bars) }); if (r.ok) tm = { target: r.share.target, stop: r.share.stop, neither: r.share.neither, no_entry: r.share.no_entry }; } catch (e) { /* 沒有預估也能追蹤 */ }
   try {
     await savePlan({ ...c.plan, id: c.id, name: c.name, setups: c.tags, shares: c.size?.shares || 0, tm });
-    $('savePlanMsg').textContent = `已加入追蹤${tm ? '（含時光機預估，之後可以對答案）' : '。先跑時光機再加入，之後可以拿實際結果對照預估'}`;
+    $('savePlanMsg').textContent = `已加入追蹤${tm ? `。時光機預估先到目標 ${Math.round(tm.target * 100)}%、先到停損 ${Math.round(tm.stop * 100)}%，結束後對答案` : ''}`;
     loadTrack();
   } catch (e) {
     $('savePlanMsg').textContent = '儲存失敗：' + e.message;
   }
 });
+
+$('goTM').addEventListener('click', async () => {
+  const c = S.cur;
+  if (!c?.plan) { $('savePlanMsg').textContent = '先設定出有效的計畫'; return; }
+  const { check, setups, ...spec } = c.spec; // 體檢與型態到那一頁用同一份 K 線重算
+  await chrome.storage.local.set({ tmSpec: { id: c.id, spec, at: Date.now() } });
+  location.href = `dashboard.html#${encodeURIComponent(c.id)}/bt`;
+});
+// 持股風險：填了持股才算
+async function loadRisk() {
+  await loadBuiltin().catch(() => {});
+  const { clsOverride = {} } = await chrome.storage.sync.get('clsOverride').catch(() => ({}));
+  await renderPortfolio($('pfBody'), { info: S.info, fine: fineAll(clsOverride), market: S.market });
+}
 
 const STATE_CLS = { waiting: '', open: 'up', target: 'up', stop: 'down', expired: '', no_entry: 'muted' };
 const tw = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -478,7 +388,7 @@ $('secTrack').addEventListener('click', async (e) => {
   const pd = e.target.closest('[data-pid]');
   if (pd) { await removePlan(pd.dataset.pid); loadTrack(); return; }
   const hd = e.target.closest('[data-hid]');
-  if (hd) { await setHoldings((await getHoldings()).filter((x) => x.hid !== hd.dataset.hid)); loadTrack(); }
+  if (hd) { await setHoldings((await getHoldings()).filter((x) => x.hid !== hd.dataset.hid)); loadTrack(); loadRisk(); }
 });
 
 $('holdForm').addEventListener('submit', async (e) => {
@@ -497,6 +407,7 @@ $('holdForm').addEventListener('submit', async (e) => {
   f.reset();
   $('holdMsg').textContent = `已新增 ${S.info[id].name}`;
   loadTrack();
+  loadRisk();
 });
 
 // ---------------------------------------------------------------- 啟動
@@ -504,15 +415,17 @@ async function loadMarketData(force = false) {
   $('scan').disabled = true;
   try {
     // 追蹤不必等全市場行情補齊：先用本機已有的資料算一次，補齊後再算
-    if (!force) { S.market = await readMarket(); runScan(); loadTrack(); }
+    if (!force) { S.market = await readMarket(); runScan(); loadTrack(); loadRisk(); }
     S.market = await ensureMarket({ onProgress: (t) => setStatus(t) });
     runScan();
     setStatus(S.market.incomplete ? `全市場行情已有 ${S.market.dates.length} 天，部分日期下載失敗，下次打開會自動補齊` : '');
     S.detail = await readDetail().catch(() => null);
     loadTrack();
+    loadRisk();
   } catch (e) {
     setStatus('全市場行情：' + e.message, true);
     loadTrack();
+    loadRisk();
   } finally {
     $('scan').disabled = false;
     if (!S.scan) renderScan();
@@ -525,6 +438,7 @@ async function init() {
   document.documentElement.dataset.convention = settings.convention;
   await loadPS();
   S.watch = await getWatchlist();
+  renderScan();
   getModels().then((m) => { S.models = m; if (S.market) runScan(); }).catch(() => {});
   try {
     S.info = await getStockInfo();

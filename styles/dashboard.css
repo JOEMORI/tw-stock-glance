@@ -667,3 +667,7 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .upd-bar ol { margin: 6px 0; padding-left: 22px; }
 .upd-bar li { margin: 4px 0; }
 .upd-bar .btn { min-height: 32px; }
+
+.obs-mini .obs-x { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; text-decoration: none; }
+.entry-risk { border-top: 1px solid var(--line-soft); margin-top: 16px; padding-top: 4px; }
+.entry-risk .r-grid { margin: 8px 0; }

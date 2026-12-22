@@ -8,11 +8,10 @@
   波動比、量比、成交值、距 120 日高點、距月線、20 日最大單日漲幅、相對強度；
   營收（4.5 起）：最新月年增、近三個月最低的年增、年增比前三個月平均多幾點。次月 13 日起才算已知，避免偷看。
 - 目標：未來 20 個交易日報酬減全市場平均後的百分位。
-- 驗證：最後約 120 個交易日完全不參與訓練（中間空 20 天避免偷看答案），每天算預測與實際排名的相關係數（IC），
-  以及預測前 10% 減後 10% 的實際超額報酬；另分成三個時間段，確認 IC 的正向效果至少出現在兩段。這些成績會一起發布，插件依此決定要不要採用分數。
-- 輸出：最新一天每檔股票 1 到 99 分（99 最看好）。資料不足 300 天時只輸出累積進度。
+- 能不能用：看 walkforward.py 的七年驗證（LONG）。每晚另外用最後約 120 天（不參與訓練，中間空 20 天）檢查 IC，轉負就停用。
+- 輸出：最新一天每檔股票 1 到 99 分（99 最看好）。行情未滿 1,800 天時只輸出累積進度。
 """
-import json, sys, math
+import json, math, os, sys
 import numpy as np
 import pandas as pd
 
@@ -28,9 +27,16 @@ MIN_STOCKS = int(__import__('os').environ.get('FACTOR_MIN_STOCKS', '50'))   # �
 MARKET = __import__('os').environ.get('FACTOR_MARKET') == '1'
 
 
+# 長期驗證（scripts/model/walkforward.py，2019-01 起的全市場資料，每 120 天重新訓練、只用當時已知的資料）。
+# 只有「全部歷史＋營收」這個組合四個條件都過；只用近 560 天訓練時，前後 10% 的差只有 0.31%，沒過。
+# 所以行情補到 NEED 天、營收表也在，才輸出分數；最近 120 天的 IC 轉負就先停用。
+LONG = {'from': '2021-01-21', 'to': '2026-11-18', 'n': 71, 'ic': 0.0787, 't': 5.12, 'spread': 0.77, 'spreadT': 1.17, 'top': 0.86, 'topT': 2.21, 'cost': 0.6}
+NEED = 1800
+
+
 def passed(v):
-    """和插件 lib/predict.js 的 factorTrusted 同一個門檻：IC 大於 0.02、t 大於 2、三段至少兩段為正"""
-    return v['ic'] > 0.02 and v['t'] > 2 and sum(p['ic'] > 0 for p in v['periods']) >= 2
+    """和插件 lib/predict.js 的 factorTrusted 同一個規則：長期驗證過關，而且最近 120 天的 IC 是正的"""
+    return LONG['ic'] > 0.02 and LONG['t'] > 2 and LONG['spread'] > LONG['cost'] and v['ic'] > 0
 
 
 def load():
@@ -79,15 +85,8 @@ def xs_rank(a):
     return pd.DataFrame(a).rank(axis=1, pct=True).values
 
 
-def main():
-    dates, ids, C, V, R = load()
+def _features(dates, ids, C, V, R):
     D = len(dates)
-    if D < MIN_DAYS:
-        with open(OUT, 'w') as f:
-            json.dump({'status': 'collecting', 'days': D, 'need': MIN_DAYS, 'date': dates[-1] if dates else None}, f)
-        print(f'歷史資料 {D} 天，未滿 {MIN_DAYS} 天，先累積')
-        return
-
     # 還原指數：用交易所校正後的當日報酬累乘，除權息不會變成假的大跌
     Rz = np.nan_to_num(R, nan=0.0)
     traded = ~np.isnan(C)
@@ -127,15 +126,33 @@ def main():
     }
     if REV:
         feats.update(zip(('revYoy', 'revMin3', 'revAcc'), revenue(dates, ids)))
-    names = list(feats) + (['breadth', 'mkt20'] if MARKET else [])
     ok = (val20 >= MIN_VALUE) & (C >= MIN_PRICE) & traded & ~np.isnan(r120)
-    X = {k: xs_rank(np.where(ok, v, np.nan)) for k, v in feats.items()}
 
     # 目標：未來 H 日報酬減全市場平均，再轉百分位
     fwd = np.full_like(Lf, np.nan)
     fwd[:-H] = Lf[H:] - Lf[:-H]
     fwd[~ok] = np.nan
     ex = fwd - np.nanmean(fwd, axis=1, keepdims=True)
+    return feats, ok, ex, Lf, breadth, mkt20
+
+
+def features(dates, ids, C, V, R):
+    return _features(dates, ids, C, V, R)[:3]
+
+
+def main():
+    dates, ids, C, V, R = load()
+    D = len(dates)
+    need = MIN_DAYS if os.environ.get('FACTOR_SHORT') else NEED   # FACTOR_SHORT=1 只用來重現舊的短期驗證
+    if D < need:
+        with open(OUT, 'w') as f:
+            json.dump({'status': 'collecting', 'days': D, 'need': need, 'date': dates[-1] if dates else None}, f)
+        print(f'歷史資料 {D} 天，未滿 {need} 天，先累積')
+        return
+
+    feats, ok, ex, Lf, breadth, mkt20 = _features(dates, ids, C, V, R)
+    names = list(feats) + (['breadth', 'mkt20'] if MARKET else [])
+    X = {k: xs_rank(np.where(ok, v, np.nan)) for k, v in feats.items()}
     Y = xs_rank(ex)
 
     def rows(ts):
@@ -151,7 +168,7 @@ def main():
     first = 125
     last_label = D - 1 - H                       # 最後一個有答案的日子
     v_start = last_label - VALID + 1
-    train_ts = [t for t in range(first, v_start - H, 3)]   # 每 3 天取一次，降低重複；中間空 H 天
+    train_ts = [t for t in range(first, v_start - H, 5)]   # 每 5 天取一次，降低重複；中間空 H 天
     valid_ts = list(range(v_start, last_label + 1))
     if len(train_ts) < 40:
         with open(OUT, 'w') as f:
@@ -212,7 +229,7 @@ def main():
         'periods': periods,
     }
     # 正式模型：用到最後一個有答案的日子
-    final = fit(list(range(first, last_label + 1, 3)))
+    final = fit(list(range(first, last_label + 1, 5)))
     imp = dict(zip(names, final.feature_importance('gain')))
     tot = sum(imp.values()) or 1
     t = D - 1
@@ -225,13 +242,13 @@ def main():
     doc = {
         'status': 'ok', 'model': 'LightGBM 多因子', 'horizon': H, 'date': dates[-1], 'days': D,
         'train': {'from': dates[train_ts[0]], 'to': dates[train_ts[-1]]},
-        'valid': valid,
+        'long': LONG, 'valid': valid,
         'importance': {k: round(v / tot, 3) for k, v in sorted(imp.items(), key=lambda x: -x[1])},
         'scores': scores,
-        'note': '分數 1 到 99：模型預測未來 20 個交易日相對全市場的強弱排名，99 最看好。valid 是沒參與訓練期間的成績；periods 將驗證期分三段，至少兩段 IC 為正才建議採用。',
+        'note': '分數 1 到 99：模型預測未來 20 個交易日相對全市場的強弱排名，99 最看好。long 是七年的長期驗證，valid 是最近 120 天的檢查。',
     }
-    if not passed(valid):
-        # 沒過關就停用：只發布驗證成績，不給分數。每晚照樣重新驗證，哪天過關會自動恢復
+    if not passed(valid) or not REV:
+        # 最近 120 天轉負就停用：只發布成績，不給分數；轉正會自動恢復
         doc['status'] = 'disabled'
         doc['scores'] = {}
     with open(OUT, 'w') as f:

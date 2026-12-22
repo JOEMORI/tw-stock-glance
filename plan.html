@@ -7,6 +7,7 @@
 <link rel="icon" href="icons/icon32.png">
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/dashboard.css">
+<link rel="stylesheet" href="styles/panels.css">
 <link rel="stylesheet" href="styles/plan.css">
 </head>
 <body>
@@ -24,7 +25,7 @@
       </form>
       <datalist id="stockList"></datalist>
       <div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div>
-      <button id="scan" class="btn" type="button">重新掃描</button>
+      <button id="scan" class="btn" type="button">更新行情</button>
       <details class="settings">
         <summary>設定</summary>
         <div class="settings-panel">
@@ -48,30 +49,21 @@
     <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
     <a href="intraday.html" data-page="intraday" title="盤中、隔日計畫、持股" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
-    <a href="research.html" data-page="research" title="波段、持股風險、監控"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"></path></svg><span class="pg-t"><b>研究中心</b><span>波段、持股風險、監控</span></span></a>
   </nav>
   <nav class="subpages" aria-label="盤中・計畫"><a href="intraday.html">盤中即時</a><a href="plan.html" aria-current="page">隔日計畫・持股</a></nav>
 
   <div id="pulseBar" class="pulse-bar" hidden></div>
 
-  <div class="plan-layout">
-    <section class="card" id="secScan">
-      <div class="row-between">
-        <h2 class="sec-title">自選股今天的型態</h2>
-        <span id="scanNote" class="muted small"></span>
-      </div>
-      <p class="muted small">全市場型態掃描在<a href="radar.html#secPick">市場頁的「選股」</a>，那裡點股票會帶到這裡擬計畫。也可以用右上角查詢任何股票。</p>
-      <div class="tbl-wrap scan-wrap">
-        <table class="tbl num scan-tbl">
-          <thead><tr><th class="l">股票</th><th>收盤</th><th class="l">型態</th><th><span class="term" title="相對強度：近 60 日漲幅（權重 2/3）加近 20 日漲幅（權重 1/3），在全市場普通股的百分位，99 最強">RS</span></th><th><span class="term" title="多因子排名：預測未來 20 個交易日相對強弱，99 最看好">多因子</span></th><th><span class="term" title="RS 是過去相對強弱，多因子預測未來 20 日相對強弱；組合狀態不是獨立證據相加">強度對照</span></th><th>RSI</th><th>成交值(億)</th></tr></thead>
-          <tbody id="scanBody"><tr><td colspan="8" class="l empty">讀取全市場行情中…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
+  <section class="card" id="secMine">
+    <div class="row-between"><h2 class="sec-title">選一檔擬計畫</h2><span id="scanNote" class="muted small"></span></div>
+    <div id="mine" class="pills mine-pills" aria-label="自選股"></div>
+    <p class="muted small">點自選股，或用右上角查詢任何股票。想找新的股票，到<a href="radar.html#pick=scan">市場頁的型態掃描</a>。</p>
+  </section>
 
+  <div class="plan-layout">
     <div class="plan-main">
       <section class="card" id="secPlan">
-        <p id="planEmpty" class="empty">從左邊選一檔，或在右上角查詢任何股票。</p>
+        <p id="planEmpty" class="empty">選好股票後，這裡會用進場體檢的同一組價位擬計畫。</p>
         <div id="planBox" hidden>
           <div class="row-between">
             <div class="title-line">
@@ -110,18 +102,10 @@
           <div id="planOut"></div>
           <div class="track-act">
             <button id="savePlan" class="btn" type="button">加入追蹤</button>
+            <button id="goTM" class="btn" type="button">用時光機重播這個計畫 →</button>
             <span id="savePlanMsg" class="muted small" role="status">加入後，每天收盤自動檢查有沒有觸發、碰到停損或目標，有變化就通知你。</span>
           </div>
         </div>
-      </section>
-
-      <section class="card" id="secTM" hidden>
-        <div class="row-between">
-          <h3>時光機：把這個計畫重播一萬次</h3>
-          <button id="runTM" class="btn" type="button">開始重播</button>
-        </div>
-        <p class="note">從這檔股票近兩年已還原除權息的日 K 隨機抽樣，依最近的波動放大或縮小，套上漲跌停與升降單位，重播上面的計畫；再把同一套規則套在過去每次出現同樣型態的日子。這是模擬，不是預測。</p>
-        <div id="tmOut"></div>
       </section>
     </div>
   </div>
@@ -138,7 +122,6 @@
       <tbody id="planBody"><tr><td colspan="9" class="l empty">還沒有追蹤中的計畫。在上方擬好計畫後按「加入追蹤」。</td></tr></tbody>
     </table></div>
     <p id="planStats" class="note"></p>
-    <p class="note">持股的產業集中度與下跌情境，到<a href="research.html#portfolio">研究中心的持股風險</a>看。</p>
     <h3>持股</h3>
     <form id="holdForm" class="plan-form hold-form">
       <label>股票 <input name="code" list="stockList" autocomplete="off" placeholder="代號或名稱" required></label>
@@ -153,6 +136,12 @@
       <tbody id="holdBody"><tr><td colspan="9" class="l empty">還沒有持股。填入後，每天收盤會檢查停損、月線、外資連賣、新公告與營收轉弱。</td></tr></tbody>
     </table></div>
     <p class="note">持股與計畫存在 Chrome 同步儲存，換電腦也看得到。損益以收盤價計算，未扣手續費與稅。</p>
+  </section>
+
+  <section class="card" id="secRisk">
+    <h2 class="sec-title">持股風險</h2>
+    <p class="muted small">用上面填的股數乘上最新收盤價，看有沒有太集中、市場大跌時大約會跌多少。</p>
+    <div id="pfBody"><p class="empty">計算中</p></div>
   </section>
 
   <footer class="foot">

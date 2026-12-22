@@ -158,7 +158,7 @@ async function dailyRefresh() {
       }
       // 只通知在本股歷史上有效或樣本不足的訊號；無效、沒有方向的不通知
       const rel = a.empty ? null : signalReliability(a.daily);
-      const evs = a.empty ? [] : a.events.filter((e) => !weakSignal(rel, e) && e.key !== 'ma20up' && e.key !== 'ma20down'); // 月線穿越實測看不出差別，不通知
+      const evs = a.empty ? [] : a.events.filter((e) => !weakSignal(rel, e) && e.key !== 'ma20up' && e.key !== 'ma20down'); // 月線穿越：七年實測之後 20 天只差 0.2% 到 0.4%，不通知
       if (evs.length || al.length) flagged.push({ id, signals: [...al, ...evs].map((s) => s.t), alert: al.length > 0 });
       for (const e of await getRelations(id)) await loadEntity(e).catch(() => {});
     } catch (e) {

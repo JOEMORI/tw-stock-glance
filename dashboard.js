@@ -6,12 +6,12 @@ import { loadStock, getCachedStock, getStockInfo, loadEntity, loadEntityLong, pr
 import { ensureArchive, readArchive } from './lib/archive.js';
 import { WHO, instDays, ranking, flowByGroups, streakOf as streakOfFn } from './lib/flow.js';
 import { readWarn, ensureWarn, warnOf, warnTag, warnLine } from './lib/warn.js';
-import { entryCheck, entryBacktest } from './lib/entry.js';
+import { entryCheck, entryBacktest, priceCheck } from './lib/entry.js';
 import { fundCheck, yrsText, valuePrices } from './lib/fund.js';
 import { loadQuality, earningsQuality, isFinancial } from './lib/quality.js';
 import { loadChains, positions, posName, peerGroups, rankIn, finOf, drivers, singles, spreadOf } from './lib/chain.js';
 import { ensureMopsHistory, ensurePeHistory, fundSnapshot, readPrefix } from './lib/backfill.js';
-import { sizePosition, DEFAULT_COSTS } from './lib/twrules.js';
+import { sizePosition, roundTick, DEFAULT_COSTS } from './lib/twrules.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
 import { loadBroker, loadBranchDetail, isForeignBroker, brokerPageUrl, branchPageUrl } from './lib/broker.js';
 import { instStats, marginStats, brokerStats, chipSignals, chipVerdict, chipJournal, chipBriefItems, dayTraderScore, DT_LABEL, mergeChipData } from './lib/chips.js';
@@ -38,7 +38,13 @@ import { $, esc, fmtP, fmtInt, sInt, sPct, tone, arrow, md, fmtCorr, palette, se
 import { pulseOf, journalItems, QUAD } from './lib/pulse.js';
 import { evaluateAll, getHoldings, getPlans, CLOSED } from './lib/tracking.js';
 import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
-import { findSetups, LABEL as SETUP_LABEL, MIN_BARS as SETUP_MIN } from './lib/nextday.js';
+import { findSetups, makePlan, LABEL as SETUP_LABEL, MIN_BARS as SETUP_MIN } from './lib/nextday.js';
+import { renderTimeMachine, drawFan } from './lib/timemachine-ui.js';
+import { runStrategyLab } from './lib/lab-ui.js';
+import { renderMonitor } from './lib/monitor-ui.js';
+import { equalWeightReturnIndex } from './lib/market-index.js';
+import { conditionScores, PARTS as COND_PARTS } from './lib/condition.js';
+import { marketVols, dropRisk } from './lib/risk.js';
 import { getModels, stockForecast, recordOf, forecastItems, modelVersion, factorTrusted } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, MODELS as PMODELS, verdictOf, MIN_N as PRED_MIN } from './lib/predlog.js';
 import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout.js';
@@ -244,7 +250,13 @@ document.addEventListener('click', (e) => {
   openStock(a.dataset.open);
 });
 // 網址 # 只記錄股票代號；區塊跳轉不改網址，避免把區塊名稱當成股票代號
-window.addEventListener('hashchange', () => openStock(decodeURIComponent(location.hash.slice(1))));
+// #2330/bt、#2330/mon 直接開到「訊號準不準」的那一格；#2330/fund 開到該分頁
+const readHash = () => { const [id, sub] = decodeURIComponent(location.hash.slice(1)).split('/'); return { id: isStockId(id) ? id : null, sub: sub || '' }; };
+function openSub(sub) {
+  if (['ind', 'pred', 'rev', 'bt', 'mon'].includes(sub)) { setTab('score'); $('scoreTab').querySelector(`[data-v="${sub}"]`).click(); } else if (['chips', 'fund', 'news', 'rel', 'score'].includes(sub)) setTab(sub); else return;
+  document.querySelector('.jump').scrollIntoView({ block: 'start' });
+}
+window.addEventListener('hashchange', () => { const h = readHash(); if (h.id) openStock(h.id); openSub(h.sub); });
 $('sWatch').addEventListener('click', async () => {
   if (state.watch.includes(state.cur)) return;
   state.watch.push(state.cur);
@@ -822,7 +834,11 @@ function renderChart(a) {
     mk((k) => fc.base.qd[k][0], { color: '#9A968C', lineStyle: LC.LineStyle.Dotted });
     mk((k) => fc.base.qd[k][4], { color: '#9A968C', lineStyle: LC.LineStyle.Dotted });
     mk((k) => fc.base.qd[k][2], { color: '#5C5C5C', lineStyle: LC.LineStyle.Dashed });
-    if (fc.kronos?.med) mk((k) => fc.kronos.med[k], { color: '#D97706', lineWidth: 2 });
+    const kl = fc.kronosLine;
+    if (kl) {
+      const sr = chart.addSeries(LC.LineSeries, { color: '#D97706', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat });
+      sr.setData([{ time: kl.date, value: kl.c0 }, ...kl.pts.map((p, k) => ({ time: p.time || fut[k - kl.ago], value: p.value }))].filter((p) => p.time && p.time >= c[0].time));
+    }
   }
   const lv = levels(c, cfg.k, cfg.win);
   const last = c[c.length - 1].close;
@@ -882,7 +898,7 @@ function renderChart(a) {
   const maName = (n) => (state.period === 'd' && n === 20 ? '20 日線（月線）' : state.period === 'd' && n === 60 ? '60 日線（季線）' : `${n} ${unit}線`);
   const keyRows = [`<div class="ck-row"><span class="ck-h">均線</span>${cfg.ma.map((n, i) => `<span>${sw('solid', `var(--ma${i + 1})`)}${maName(n)}</span>`).join('')}</div>`,
     `<div class="ck-row"><span class="ck-h">壓力支撐</span><span>${sw('dashed', '#1A1A1A', 1)}第一道</span><span>${sw('dotted', '#9A968C', 1)}第二道</span><span class="muted">價位標在右側</span></div>`];
-  if (fc?.base) keyRows.push(`<div class="ck-row"><span class="ck-h">未來 5 天預測</span><span>${sw('dotted', '#9A968C', 2)}80% 機率範圍（只看過去波動）</span><span>${sw('dashed', '#5C5C5C', 1)}範圍的中間值</span>${fc.kronos?.med ? `<span>${sw('solid', '#D97706', 3)}Kronos 模型預測路徑</span>` : ''}<span class="muted">${fc.kronos?.med ? '兩組預測方向不同時，代表方向不明確；' : ''}準不準看下方「接下來 5 天」的成績</span></div>`);
+  if (fc?.base) keyRows.push(`<div class="ck-row"><span class="ck-h">未來 5 天預測</span><span>${sw('dotted', '#9A968C', 2)}80% 機率範圍（只看過去波動）</span><span>${sw('dashed', '#5C5C5C', 1)}範圍的中間值</span>${fc.kronosLine ? `<span>${sw('solid', '#D97706', 3)}Kronos 模型預測路徑（${md(fc.kronosLine.date)} 收盤後算的）</span>` : ''}<span class="muted">${fc.kronosLine ? '兩組預測方向不同時，代表方向不明確；' : ''}準不準看下方「接下來 5 天」的成績</span></div>`);
   $('chartKey').innerHTML = keyRows.join('');
   $('chartNote').textContent = (a.patched ? `最新一天（${md(a.patched)}）的行情與三大法人來自交易所，Yahoo 尚未更新。` : '') + `價格已做除權息還原（最新價為實際成交價）。壓力與支撐：最近 ${cfg.win} 根 K 棒的轉折點，價格相近的合併成區間，測試次數越多越重要。▲ 帶量突破${cfg.lookText}高點，▼ 跌破${cfg.lookText}低點，● 除權息、法說會、關聯公司財報；滑到 K 棒上會在圖上方寫出是什麼事件。`;
 }
@@ -1964,7 +1980,7 @@ function attention(id) {
   const why = [];
   let sc = 0;
   for (const e of usefulEvents(id)) {
-    if (e.key === 'ma20up' || e.key === 'ma20down') continue; // 全市場實測：之後 20 天和其他股票沒有差別
+    if (e.key === 'ma20up' || e.key === 'ma20down') continue; // 七年全市場實測：之後 20 天只差 0.2% 到 0.4%
     if (e.key === 'alert') { sc += 3; why.push(e.t); }
     else if (e.d < 0 && SIGNAL_DIR[e.key]) { sc += 3; why.push(e.t); }
     else if (e.d > 0 && SIGNAL_DIR[e.key]) { sc += 1.5; why.push(e.t); }
@@ -2056,6 +2072,9 @@ function forecastHTML(id, a) {
   if (f.kronos) {
     const k = f.kronos;
     rows.push(`<div class="fc-r"><span class="fc-k">Kronos 模型</span><span class="fc-v num">上漲機率 <b class="${k.pUp >= 0.6 ? 'up' : k.pUp <= 0.4 ? 'down' : ''}">${Math.round(k.pUp * 100)}%</b>，中位數 ${ratioPct(k.q[2])}，80% 範圍 ${ratioPct(k.q[0])} 到 ${ratioPct(k.q[4])}</span><span class="fc-s">${rec('kronos')}</span></div>`);
+  } else if (f.kronosLine) {
+    const k = f.kronosLine;
+    rows.push(`<div class="fc-r"><span class="fc-k">Kronos 模型</span><span class="fc-v num">${md(k.date)} 收盤後算的：5 日後上漲機率 <b>${Math.round(k.pUp * 100)}%</b>，中位數 ${ratioPct(k.med.at(-1))}<span class="muted small">（今天的通常隔天清晨才算好，過期的不列入綜合方向）</span></span><span class="fc-s">${rec('kronos')}</span></div>`);
   } else if (f.kronosMiss) {
     rows.push(`<div class="fc-r"><span class="fc-k">Kronos 模型</span><span class="fc-v muted small">${esc(f.kronosMiss)}</span><span class="fc-s"></span></div>`);
   }
@@ -2083,8 +2102,8 @@ function forecastHTML(id, a) {
   }
   if (f.divergence?.kind) rows.push(`<div class="fc-r"><span class="fc-k">外資與價格</span><span class="fc-v ${f.divergence.kind === 'distribution' ? 'down' : 'up'}">${esc(f.divergence.message)}（近 ${f.divergence.days} 日淨買賣／成交量 ${sPct(f.divergence.flowRatio * 100, 1)}）</span><span class="fc-s"></span></div>`);
   const fa = f.factor;
-  rows.push(`<div class="fc-r"><span class="fc-k">多因子排名</span><span class="fc-v num">${fa.score != null ? `<b>${fa.score}</b> 分（未來 20 日相對全市場，99 最看好）${f.factorTrusted ? '' : '，<span class="muted">模型驗證還沒過關，僅供參考</span>'}` : `<span class="muted small">${esc(fa.why)}</span>`}</span><span class="fc-s">${fa.valid ? `<span class="muted small">驗證 IC ${fa.valid.ic}</span>` : ''}</span></div>`);
-  return `<div class="fc"><div class="row-between"><h3>接下來 5 天</h3><span class="muted small">綜合方向只採用通過歷史驗證的模型；基準模型提供區間，多因子看 20 日相對強弱</span></div>${rows.join('')}<p class="muted small">日 K 圖最右邊往後延伸 5 天：灰色點線是基準 80% 範圍，深灰虛線是中位數${f.kronos ? '，橘色線是 Kronos 的中位數路徑' : ''}。市場環境對照是歷史條件樣本，並非獨立預測模型。</p></div>`;
+  rows.push(`<div class="fc-r"><span class="fc-k">多因子排名</span><span class="fc-v num">${fa.score != null ? `<b>${fa.score}</b> 分（未來 20 日相對全市場，99 最看好）<span class="muted small">　只適合在你本來就想買的股票之間比較，不要照分數買賣</span>` : `<span class="muted small">${esc(fa.why)}</span>`}</span><span class="fc-s">${fa.long ? `<span class="muted small">七年 IC ${fa.long.ic}・近 ${fa.valid.days} 天 ${fa.valid.ic}</span>` : ''}</span></div>`);
+  return `<div class="fc"><div class="row-between"><h3>接下來 5 天</h3><span class="muted small">綜合方向只採用通過歷史驗證的模型；基準模型提供區間，多因子看 20 日相對強弱</span></div>${rows.join('')}<p class="muted small">日 K 圖最右邊往後延伸 5 天：灰色點線是基準 80% 範圍，深灰虛線是中位數${f.kronosLine ? '，橘色線是 Kronos 的中位數路徑' : ''}。市場環境對照是歷史條件樣本，並非獨立預測模型。</p></div>`;
 }
 
 // ---------- 進場體檢：把趨勢、價位、量價、籌碼、大盤、相對強度、事件整理成一個結論 ----------
@@ -2132,7 +2151,7 @@ function renderEntry() {
   const a = state.an[id];
   const head = $('entryHead');
   if (!head) return;
-  if (!a || a.empty) { head.innerHTML = ''; $('entryChecks').innerHTML = ''; $('entryPrices').innerHTML = ''; $('entryBt').innerHTML = ''; return; }
+  if (!a || a.empty) { head.innerHTML = ''; $('entryChecks').innerHTML = ''; $('entryPrices').innerHTML = ''; $('entryBt').innerHTML = $('entryRisk').innerHTML = ''; return; }
   const dg = priceDigits(a.last.close);
   const hd = holdingOf(id);
   const hold = hd ? `<p class="sig-hold"><span class="tag">持股</span>${fmtInt(hd.shares)} 股，成本 ${fmtP(hd.cost, dg)}，收盤損益 <b class="${tone(a.last.close - hd.cost)}">${sPct((a.last.close / hd.cost - 1) * 100, 1)}</b>（${sInt((a.last.close - hd.cost) * hd.shares)} 元）${!hd.stop ? '，還沒設停損' : a.last.close <= hd.stop ? `，<b class="down">已跌破你的停損 ${fmtP(hd.stop, dg)}</b>` : `，離你的停損 ${fmtP(hd.stop, dg)} 還有 ${sPct((a.last.close / hd.stop - 1) * 100, 1)}`}。下面的體檢可當作加碼參考。</p>` : '';
@@ -2161,6 +2180,8 @@ function renderEntry() {
     ${rr != null ? row('風險報酬', `${rr.toFixed(1)} 倍`, `以${e.key === 'go' ? '現在價位' : p.ideal ? '靠近支撐' : '今日收盤'}計算`) : ''}
     ${row('部位上限', lotsText(entryP, p.stop, e.factor), '')}
     <p class="entry-plan"><a href="plan.html#${encodeURIComponent(id)}">用這組價位擬隔日計畫 →</a> <span class="muted small">隔日計畫預設就是這組價位</span></p>`;
+  renderRisk(id, a, p, dg);
+  renderBtTab();
   const bt = entryBt(id);
   if (!bt || !bt.all.n) { $('entryBt').innerHTML = ''; return; }
   const g = bt.go, al = bt.all;
@@ -2171,9 +2192,8 @@ function renderEntry() {
     const edge = g.tradeRetNet - al.tradeRetNet;
     judge = edge >= 1 ? '<b class="up">這套規則的扣成本平均結果較好</b>' : edge <= -1 ? '<b class="down">這套規則扣成本後沒有比較好，參考就好</b>' : '<b>扣成本後與每天進場差不多，參考就好</b>';
   }
-  $('entryBt').innerHTML = `<h4 class="entry-h">這套規則在這檔準不準（過去兩年，只用價格條件回測）</h4>
-    <p class="small">價位符合條件 ${g.n} 次${g.n ? `：${bt.hold} 天內先到目標 ${pc(g.target)}、先碰停損 ${pc(g.stop)}；按停損／停利或到期出場，平均淨報酬 <b class="${tone(g.tradeRetNet)}">${sPct(g.tradeRetNet, 1)}</b>。對照每天進場的平均淨報酬 ${sPct(al.tradeRetNet, 1)}` : ''}。${judge}</p>
-    <p class="muted small">淨報酬以一張（1,000 股）估算，已扣你設定的手續費折數、最低手續費及賣出證交稅。籌碼、大盤、相對強度沒有足夠歷史，回測沒有算進去；從現在起每天的體檢結論會記進「成績單」對答案。</p>`;
+  $('entryBt').innerHTML = `<p class="small">過去兩年，只用價格條件：價位符合條件 ${g.n} 次${g.n ? `：${bt.hold} 天內先到目標 ${pc(g.target)}、先碰停損 ${pc(g.stop)}；按停損／停利或到期出場，平均淨報酬 <b class="${tone(g.tradeRetNet)}">${sPct(g.tradeRetNet, 1)}</b>。對照每天進場的平均淨報酬 ${sPct(al.tradeRetNet, 1)}` : ''}。${judge}</p>
+    <p class="muted small">淨報酬以一張（1,000 股）估算，已扣你設定的手續費折數、最低手續費及賣出證交稅。籌碼、大盤、相對強度沒有足夠歷史，回測沒有算進去；從現在起每天的體檢結論會記進「指標」那一格對答案。</p>`;
 }
 
 function renderLadder(a) {
@@ -2333,8 +2353,107 @@ $('scoreTab').addEventListener('click', (e) => {
   $('scoreInd').hidden = v !== 'ind';
   $('scorePred').hidden = v !== 'pred';
   $('scoreRev').hidden = v !== 'rev';
-  $('scoreSeg').hidden = v === 'rev';
+  $('scoreBt').hidden = v !== 'bt';
+  $('scoreMon').hidden = v !== 'mon';
+  $('scoreSeg').hidden = !['ind', 'pred'].includes(v);
+  state.scoreV = v;
+  if (v === 'bt') renderBtTab();
+  if (v === 'mon') renderMon();
 });
+// ---------- 體檢裡的三塊：跌幅風險、體質分、和同環節公司比 ----------
+const RISK_EV = '估法檢查過：只用 2019 到 2022 年的資料估，拿 2023 年以後的全市場來看，「十次有九次」的價位實際守住 91%；像 2026 年這種大跌的年份只有 86%，會比估的更深。';
+const COND_EV = '七年全市場實測（2019 年 7 月以來 86 個月）：最差的五分之一，60 個交易日後平均比其他股票少漲 1.7%，72% 的月份較差。高分的優勢不穩定，所以只拿來避開變差的公司。';
+async function loadCond() {
+  if (state.condBusy) return;
+  state.condBusy = true;
+  try {
+    const [rev, fq] = await Promise.all([readPrefix('rev:'), readPrefix('fq:')]);
+    state.cond = conditionScores(rev, fq);
+    state.chainsL = await loadChains().catch(() => ({ list: [] }));
+  } catch (e) { state.cond = { scores: {} }; }
+  state.condBusy = false;
+  const a = state.an[state.cur], e = entryOf(state.cur);
+  if (e) renderRisk(state.cur, a, e.price, priceDigits(a.last.close));
+}
+const rItem = (k, v, sub = '') => `<div class="r-item"><span class="muted small">${k}</span><b class="num">${v}</b><span class="muted small num">${sub}</span></div>`;
+function renderRisk(id, a, p, dg) {
+  const m = state.market;
+  if (!state.cond) loadCond();
+  if (m?.dates?.length && state.mvAt !== m.dates.at(-1) + m.dates.length) { state.mv = marketVols(m); state.mvAt = m.dates.at(-1) + m.dates.length; }
+  const out = [], pc = (x) => `${Math.round(x * 100)}%`;
+  const r = dropRisk(a.daily, state.mv, { stop: p.stop });
+  if (r) {
+    const px = (x) => fmtP(roundTick(r.close * (1 - x), 'near'), dg);
+    out.push(`<h4 class="entry-h">接下來 20 個交易日可能跌多深 <small class="muted">只估風險，不預測漲跌</small></h4><div class="r-grid">
+      ${rItem('一半的機會，最低不會低於', px(r.half), `跌 ${(r.half * 100).toFixed(1)}%`)}
+      ${rItem('十次有九次，最低不會低於', px(r.bad), `跌 ${(r.bad * 100).toFixed(1)}%`)}
+      ${rItem('途中跌超過 10% 的機會', pc(r.p10), `波動比全市場 ${r.rank}% 的股票大`)}
+      ${r.pStop == null ? '' : rItem('收盤碰到體檢停損的機會', pc(r.pStop), `停損 ${fmtP(p.stop, dg)}`)}
+    </div><p class="muted small">想分三批買，可以用現價、${px(r.half)}、${px(r.bad)} 當參考；不代表一定會跌到。${RISK_EV}</p>`);
+  }
+  const c = state.cond?.scores?.[id];
+  if (c) {
+    const f = { revMin3: '%', revAcc: ' 點', opChg: '%', gmChg: ' 點' };
+    out.push(`<h4 class="entry-h">體質分 <small class="muted">營收、毛利率、本業獲利在變好還是變差，和全市場 ${state.cond.n} 家比</small></h4><div class="r-grid">
+      ${rItem('總分（1 到 99）', c.score, c.score <= 20 ? '<span class="down">最差的五分之一，先弄清楚原因</span>' : c.score >= 80 ? '前五分之一' : '中間')}
+      ${Object.entries(c.parts).map(([k, x]) => rItem(COND_PARTS[k], `<span class="${tone(x.v)}">${x.v > 0 ? '+' : x.v < 0 ? '−' : ''}${Math.abs(x.v).toFixed(1)}${f[k]}</span>`, `${k === 'opChg' ? '占去年同季營收，' : ''}贏過 ${x.pct}% 的公司`)).join('')}
+    </div><p class="muted small">營收到 ${state.cond.ym.replace('-', '/')}、財報到 ${c.q}。${COND_EV}</p>`);
+  }
+  if (m?.dates?.length > 20 && state.chainsL) {
+    state.fine ||= fineAll(state.clsOv || {});
+    const g = peerGroups(state.chainsL, id, () => true, state.fine)[0];
+    const ret = (s) => (s.length > 20 ? (s.at(-1).close / s.at(-21).close - 1) * 100 : null);
+    state.mkIdx = state.mkIdxAt === state.mvAt ? state.mkIdx : ((state.mkIdxAt = state.mvAt), equalWeightReturnIndex(m));
+    const own = a.daily.length > 20 ? (a.last.close / a.daily.at(-21).close - 1) * 100 : null, mk = ret(state.mkIdx), gr = g ? ret(equalWeightReturnIndex(m, g.ids)) : null;
+    const s = (v) => (v == null ? '–' : `<b class="${tone(v)}">${sPct(v, 1)}</b>`);
+    out.push(`<p class="small num">近 20 日 ${s(own)}，全市場平均 ${s(mk)}${gr == null ? '' : `，${esc(g.short)}同環節 ${g.ids.length} 家平均 ${s(gr)}`}</p>`);
+  }
+  $('entryRisk').innerHTML = out.join('');
+}
+
+async function renderMon() {
+  $('monBody').innerHTML = '<p class="muted">檢查中</p>';
+  await renderMonitor($('monBody'), { market: state.market, chains: await loadChains().catch(() => ({ list: [] })) });
+}
+$('monRefresh').addEventListener('click', renderMon);
+
+// ---------- 規則回測：體檢價位、時光機、突破規則 ----------
+// 時光機預設重播體檢那組價位；從隔日計畫頁按過來就用那一份設定
+async function tmPlan() {
+  const id = state.cur, a = state.an[id];
+  if (!a || a.empty) return null;
+  const bars = a.daily, tags = bars.length >= SETUP_MIN ? findSetups(bars.map((b) => b.close)).tags : [];
+  const { tmSpec } = await chrome.storage.local.get('tmSpec');
+  const mine = tmSpec?.id === id && Date.now() - tmSpec.at < 6 * 3600e3 ? tmSpec.spec : null;
+  const spec = { ...(mine || { entry: 'check', stop: 'check', targetR: 2, target: 'check', holdDays: 5 }), setups: tags, check: priceCheck(bars) };
+  return { id, bars, tags, spec, mine: !!mine, plan: makePlan(bars, spec) };
+}
+async function renderBtTab() {
+  if (state.scoreV !== 'bt') return;
+  const t = await tmPlan();
+  $('tmOut').innerHTML = '';
+  state.tm = null;
+  $('labOut').innerHTML = $('labNote').textContent = '';
+  $('tmFor').textContent = !t ? '' : !t.plan.ok ? t.plan.errors.join('；') : `${t.mine ? '用你剛才在隔日計畫設定的價位' : '用體檢的價位'}：進場 ${fmtP(t.plan.entry)}、停損 ${fmtP(t.plan.stop)}、目標 ${fmtP(t.plan.target)}，最多抱 ${t.plan.holdDays} 天。從近兩年的日 K 隨機抽樣重播，是模擬，不是預測。`;
+  $('runTM').disabled = !t?.plan.ok;
+}
+$('runTM').addEventListener('click', async () => {
+  const t = await tmPlan();
+  if (!t?.plan.ok) return;
+  $('runTM').disabled = true;
+  $('tmOut').innerHTML = '<p class="empty">重播中</p>';
+  const ps = { discount: 0.6, minFee: 20, ...(state.ps || {}) };
+  setTimeout(() => {
+    try { const r = renderTimeMachine($('tmOut'), { plan: t.plan, bars: t.bars, tags: t.tags, spec: t.spec, costs: { ...DEFAULT_COSTS, discount: Number(ps.discount) || 1, minFee: Number(ps.minFee) || 0 } }); state.tm = r && { r, plan: t.plan }; } catch (e) { $('tmOut').innerHTML = `<p class="empty">重播失敗：${esc(e.message)}</p>`; }
+    $('runTM').disabled = false;
+  }, 20);
+});
+window.addEventListener('resize', () => { const cv = $('tmOut').querySelector('.tm-fan'); if (state.tm && cv?.offsetParent) drawFan(cv, state.tm.r.bands, state.tm.plan); });
+const labOpt = () => ({ out: $('labOut'), note: $('labNote'), nameOf });
+const isCommon = (id) => /^[1-9]\d{3}$/.test(id);
+$('labOne').addEventListener('click', () => { if (isCommon(state.cur)) runStrategyLab([state.cur], labOpt()); else $('labOut').innerHTML = '<p class="empty">只能測普通股。</p>'; });
+$('labWatch').addEventListener('click', () => { const ids = state.watch.filter(isCommon); if (ids.length) runStrategyLab(ids, labOpt()); else $('labOut').innerHTML = '<p class="empty">自選股裡沒有可以測的普通股。</p>'; });
+
 $('scoreSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]');
   if (!b) return;
@@ -2347,13 +2466,21 @@ $('scoreSeg').addEventListener('click', (e) => {
 // ---------- 觀察清單與情報雷達數字 ----------
 function renderObsSide() {
   const ob = state.observe || [];
-  $('obsWrap').hidden = !ob.length;
   const last = state.market?.prices?.at(-1) || {};
+  const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   $('obsList').innerHTML = ob.map((id) => {
-    const p = last[id];
-    return `<li><button type="button" data-open="${id}">${esc(nameOf(id))}</button><span class="num">${p ? `${fmtP(p[0])} <span class="${tone(p[2])}">${sPct(p[2] * 100, 1)}</span>` : ''}</span></li>`;
-  }).join('');
+    const p = last[id], n = (state.anns?.[id] || []).filter((x) => x.d >= from).length;
+    return `<li><span><button type="button" data-open="${id}">${esc(nameOf(id))}</button>${n ? ` <span class="muted small">7 天內公告 ${n} 則</span>` : ''}</span><span class="num">${p ? `${fmtP(p[0])} <span class="${tone(p[2])}">${sPct(p[2] * 100, 1)}</span>` : ''} <button type="button" class="obs-x" data-unobs="${id}" aria-label="不再觀察 ${esc(nameOf(id))}">×</button></span></li>`;
+  }).join('') || '<li class="muted small">查詢股票後按「＋ 觀察」，就會列在這裡。</li>';
 }
+$('obsList').addEventListener('click', async (e) => {
+  const u = e.target.closest('[data-unobs]');
+  if (!u) return;
+  state.observe = (state.observe || []).filter((x) => x !== u.dataset.unobs);
+  await setObserve(state.observe);
+  $('sObs').hidden = state.watch.includes(state.cur) || state.observe.includes(state.cur);
+  renderObsSide();
+});
 $('obsList').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openStock(b.dataset.open); });
 $('sObs').addEventListener('click', async () => {
   state.observe = [...new Set([...(state.observe || []), state.cur])];
@@ -2810,8 +2937,9 @@ async function init() {
   setTimeout(() => ensureWarn().then((w) => { if (w && w.at !== state.warn?.at) { state.warn = w; renderOverview(); renderBrief(); } }).catch(() => {}), 3000);
   $('clsCats').innerHTML = CATEGORIES.map((c) => `<option value="${esc(c)}">`).join('');
   setTimeout(() => refreshClass(), 8000); // 等主要資料載完再抓分類資料
-  const fromHash = decodeURIComponent(location.hash.slice(1));
-  state.cur = isStockId(fromHash) ? fromHash : state.watch[0] || null;
+  const h0 = readHash();
+  state.cur = h0.id || state.watch[0] || null;
+  if (h0.sub) setTimeout(() => openSub(h0.sub), 0);
   renderWatch();
   try {
     state.info = await getStockInfo();
@@ -2844,7 +2972,7 @@ async function init() {
   renderObsSide();
   try { const st = await chrome.storage.local.get(['ind', 'cmp']); state.ind = st.ind || 'none'; state.cmp = st.cmp || 'none'; } catch (e) { /* 預設不顯示 */ }
   collectConferences().then((c) => { state.confs = c; }).catch(() => {});
-  collectAnnouncements().then((x) => { state.anns = x; renderAnns(); renderHighlights(); renderWatch(); radarBadge(); }).catch(() => {});
+  collectAnnouncements().then((x) => { state.anns = x; renderObsSide(); renderAnns(); renderHighlights(); renderWatch(); radarBadge(); }).catch(() => {});
   await initHolidays();
   renderUpdate();
   // 全市場行情（交易所）和個股股價（Yahoo）是不同來源，同時下載

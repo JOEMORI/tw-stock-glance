@@ -1,19 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { factorOf, factorTrusted } from '../lib/predict.js';
-const P = (a) => a.map((ic) => ({ ic }));
-test('多因子沒過關：不給分數並說明；停用與舊格式都一樣', () => {
-  const bad = { status: 'ok', date: 'd', scores: { 2330: 95 }, valid: { ic: -0.0536, t: -0.67 } };
-  assert.equal(factorTrusted(bad), false); assert.equal(factorOf(bad, '2330').score, null); assert.match(factorOf(bad, '2330').why, /停用/);
-  assert.match(factorOf({ ...bad, status: 'disabled', scores: {} }, '2330').why, /停用/);
+const long = { ic: 0.0787, t: 5.12, spread: 0.77, cost: 0.6 };
+const ok = { status: 'ok', date: 'd', scores: { 2330: 95 }, long, valid: { ic: 0.05, days: 120 } };
+test('多因子：長期驗證過關、最近 120 天沒有轉負才給分數', () => {
+  assert.equal(factorOf(ok, '2330').score, 95); assert.equal(factorOf(ok, '9999').score, null);
+  const neg = { ...ok, valid: { ic: -0.01, days: 120 } };
+  assert.equal(factorTrusted(neg), false); assert.match(factorOf(neg, '2330').why, /停用.*最近 120 天/);
 });
-test('多因子過關會自動恢復；只有一段有效不算', () => {
-  const ok = { status: 'ok', date: 'd', scores: { 2330: 95 }, valid: { ic: 0.05, t: 2.5, periods: P([0.1, 0.05, -0.01]) } };
-  assert.equal(factorOf(ok, '2330').score, 95);
-  assert.equal(factorOf({ ...ok, valid: { ...ok.valid, periods: P([0.2, -0.01, -0.01]) } }, '2330').score, null);
-  assert.equal(factorOf({ status: 'collecting', days: 10, need: 300 }, '2330').score, null);
+test('多因子：舊格式、長期沒過關、停用狀態都不給分數', () => {
+  assert.match(factorOf({ ...ok, long: undefined, valid: { ic: 0.09, t: 3 } }, '2330').why, /還沒有長期驗證/);
+  const why = factorOf({ ...ok, long: { ...long, spread: 0.31 } }, '2330').why; assert.match(why, /0\.31%/); assert.doesNotMatch(why, /t 值/);
+  assert.equal(factorOf({ ...ok, status: 'disabled' }, '2330').score, null);
 });
-test('停用原因只列真正沒過的條件', () => {
-  const why = factorOf({ status: 'ok', date: 'd', scores: {}, valid: { ic: 0.0431, t: 0.56, periods: P([0.1394, 0.0229, -0.0329]) } }, '2330').why;
-  assert.match(why, /t 值 0\.56/); assert.doesNotMatch(why, /IC/); assert.doesNotMatch(why, /兩段/);
-});
+test('多因子：補歷史行情時顯示進度', () => assert.match(factorOf({ status: 'collecting', days: 900, need: 1800 }, '2330').why, /900／1800/));

@@ -4,9 +4,6 @@ initScale();
 // 情報雷達頁：全市場公告篩選、觀察清單、關鍵字、各類消息的事後影響
 import { getWatchlist, getObserve, setObserve, getKeywords, setKeywords, getSettings } from './lib/storage.js';
 import { getStockInfo, loadStock } from './lib/api.js';
-import { toCandles, adjustDividends } from './lib/indicators.js';
-import { DEFAULT_COSTS } from './lib/twrules.js';
-import { runLab } from './lib/strategy-lab.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { readMarket, ensureMarket } from './lib/market.js';
 import { loadForeignHolding } from './lib/qfii.js';
@@ -34,7 +31,6 @@ import { readArchive } from './lib/archive.js';
 import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
-import { installStockSuggest } from './lib/stock-suggest.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
 import { momentumList, cohorts } from './lib/rev-momentum.js';
@@ -150,7 +146,6 @@ function render() {
   $('catSeg').innerHTML = Object.entries(CATS).map(([k, c]) => `<button type="button" data-cat="${k}" aria-pressed="${k === state.cat}">${c.name} <span class="muted">${counts[k] || 0}</span></button>`).join('');
   const list = state.items.filter((x) => x.d >= since && x.cat === state.cat);
   $('catList').innerHTML = list.length ? list.slice(0, 60).map((x) => itemHTML(x, true)).join('') : '<li class="empty">這段期間沒有這類公告</li>';
-  renderObs();
   renderKws();
   renderImpact();
 }
@@ -229,18 +224,7 @@ async function checkEarly() {
   }
 }
 
-// ---------- 觀察清單與關鍵字 ----------
-function renderObs() {
-  const mk = state.market;
-  const last = mk?.prices?.at(-1) || {};
-  $('obs').innerHTML = state.observe.length
-    ? state.observe.map((id) => {
-        const p = last[id];
-        const n = state.items.filter((x) => x.id === id).length;
-        return `<li><span><button type="button" class="nm linklike" data-open="${id}">${esc(nameOf(id))}</button> <span class="muted small">${id}</span>${n ? `<br><span class="muted small">近期情報 ${n} 則</span>` : ''}</span><span class="num">${p ? `<b>${fmtP(p[0])}</b> <span class="small ${tone(p[2])}">${sPct(p[2] * 100, 2)}</span>` : ''} <button type="button" class="x" data-unobs="${id}" aria-label="移除 ${esc(nameOf(id))}">×</button></span></li>`;
-      }).join('')
-    : '<li class="muted small">還沒有觀察的公司，可在情報旁按「＋ 觀察」</li>';
-}
+// ---------- 關鍵字與加入觀察（觀察清單本身在收盤速覽的側欄） ----------
 function renderKws() {
   $('kws').innerHTML = state.kws.map((k) => `<button type="button" data-kw="${esc(k)}" aria-label="移除關鍵字 ${esc(k)}">${esc(k)} ×</button>`).join('') || '<span class="muted small">尚未設定</span>';
 }
@@ -252,14 +236,6 @@ async function addObserve(id) {
   render();
   renderWatch();
 }
-function resolve(text) {
-  const t = String(text || '').trim();
-  const m = t.match(/^(\d{4,6}[A-Z]?)\b/);
-  if (m) return m[1];
-  const ids = Object.keys(state.info).filter((id) => state.info[id]?.name === t || (state.info[id]?.name || '').includes(t));
-  return ids.length === 1 || state.info[ids[0]]?.name === t ? ids[0] : null;
-}
-
 document.addEventListener('click', async (e) => {
   const w = e.target.closest('[data-ww]');
   if (w && !e.target.closest('a, button')) { state.wwOpen = state.wwOpen === w.dataset.ww ? null : w.dataset.ww; return renderWatch(); }
@@ -267,8 +243,6 @@ document.addEventListener('click', async (e) => {
   if (o) return open(o.dataset.open);
   const a = e.target.closest('[data-obs]');
   if (a) return addObserve(a.dataset.obs);
-  const u = e.target.closest('[data-unobs]');
-  if (u) { state.observe = state.observe.filter((x) => x !== u.dataset.unobs); await setObserve(state.observe); return render(); }
   const k = e.target.closest('[data-kw]');
   if (k) { state.kws = state.kws.filter((x) => x !== k.dataset.kw); await setKeywords(state.kws); return build(); }
   const c = e.target.closest('[data-cat]');
@@ -276,7 +250,6 @@ document.addEventListener('click', async (e) => {
   const d = e.target.closest('#daySeg [data-v]');
   if (d) { state.days = Number(d.dataset.v); document.querySelectorAll('#daySeg button').forEach((x) => x.setAttribute('aria-pressed', String(x === d))); render(); checkEarly(); }
 });
-$('obsForm').addEventListener('submit', (e) => { e.preventDefault(); const id = resolve($('obsInput').value); if (!id) return setStatus('找不到「' + $('obsInput').value + '」', true); $('obsInput').value = ''; addObserve(id); });
 $('kwForm').addEventListener('submit', async (e) => { e.preventDefault(); const k = $('kwInput').value.trim(); if (!k) return; $('kwInput').value = ''; state.kws.push(k); await setKeywords(state.kws); build(); });
 $('refresh').addEventListener('click', async () => {
   await chrome.storage.local.set({ annsAt: 0, insider: null });
@@ -567,51 +540,6 @@ $('rmSort').addEventListener('click', (e) => {
 $('rmBig').addEventListener('change', renderRevMomentum);
 $('rmBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
 
-// ---------- 策略研究室 ----------
-async function runStrategyLab(ids) {
-  if (state.labBusy) return;
-  state.labBusy = true;
-  const out = $('labOut');
-  const stocks = [];
-  let done = 0, failed = 0;
-  const queue = ids.slice();
-  const worker = async () => {
-    while (queue.length) {
-      const id = queue.shift();
-      try {
-        const d = await loadStock(id, { lite: true });
-        stocks.push({ id, bars: adjustDividends(toCandles(d.price || []), d.div || []).candles });
-      } catch (e) { failed++; }
-      out.innerHTML = `<p class="muted small">讀取日 K ${++done}/${ids.length}</p>`;
-    }
-  };
-  try {
-    await Promise.all([worker(), worker(), worker()]);
-    const { planSettings = {} } = await chrome.storage.sync.get('planSettings');
-    const costs = { ...DEFAULT_COSTS, discount: Number(planSettings.discount) || DEFAULT_COSTS.discount, minFee: Number(planSettings.minFee ?? DEFAULT_COSTS.minFee) || 0 };
-    renderLab(runLab(stocks, { costs }), ids, failed);
-  } catch (e) { out.innerHTML = `<p class="empty">計算失敗：${esc(e.message)}</p>`; } finally { state.labBusy = false; }
-}
-function renderLab(r, ids, failed) {
-  if (!r.stocks) { $('labOut').innerHTML = '<p class="empty">沒有足夠的日 K（至少要約半年）。</p>'; return; }
-  const p = (v) => (v == null ? '–' : `<span class="${tone(v)}">${sPct(v, 2)}</span>`);
-  const one = ids.length === 1;
-  $('labNote').textContent = `${one ? nameOf(ids[0]) : `${r.stocks} 檔自選股`}・${r.from.replaceAll('-', '/')} 到 ${r.to.replaceAll('-', '/')}`;
-  $('labOut').innerHTML = `<div class="table-box"><table class="tbl"><thead><tr><th class="l">規則</th><th>次數</th><th>賺錢比例</th><th>平均淨報酬</th><th>隨便買</th><th>多賺</th><th>較舊 60% 多賺</th><th>較新 40% 多賺</th><th>最慘一筆</th><th class="l">結論</th></tr></thead><tbody>${r.rows.map((x) => `<tr>
-    <td class="l">突破 ${x.look} 日高，抱 ${x.hold} 天</td><td class="num">${x.n}</td><td class="num">${x.win == null ? '–' : Math.round(x.win * 100) + '%'}</td><td class="num">${p(x.ret)}</td><td class="num">${p(x.base)}</td><td class="num">${p(x.excess)}</td>
-    <td class="num">${p(x.older.excess)} <span class="muted small">${x.older.n} 次</span></td><td class="num">${p(x.newer.excess)} <span class="muted small">${x.newer.n} 次</span></td><td class="num">${p(x.worst)}</td><td class="l"><span class="lab-v ${x.verdict.key}">${esc(x.verdict.label)}</span></td></tr>`).join('')}</tbody></table></div>
-    <p class="muted small">「隨便買」是${r.rows[0].pooled ? '同一天買進同一批股票的平均' : '這一檔任何一天照同樣方式買賣的平均'}。前後兩段都要 30 次以上、都有多賺、而且每週結果夠穩定，才算「前後段都有效」。${one ? '單一檔兩年的突破次數通常太少，結論多半是樣本不足，建議用全部自選股測。' : '自選股是現在挑的，常常本來就是漲過的股票，「平均淨報酬」會偏高，請看「多賺」。'}${failed ? `有 ${failed} 檔讀取失敗沒算進去。` : ''}過去有效不代表以後有效。</p>`;
-}
-$('labWatch').addEventListener('click', () => {
-  const ids = state.watch.filter((id) => /^[1-9]\d{3}$/.test(id));
-  if (ids.length) runStrategyLab(ids); else $('labOut').innerHTML = '<p class="empty">自選股裡沒有可以測的普通股。</p>';
-});
-$('labForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const id = $('labCode').value.trim().slice(0, 4);
-  if (/^[1-9]\d{3}$/.test(id)) runStrategyLab([id]); else $('labOut').innerHTML = '<p class="empty">請輸入四碼股票代號。</p>';
-});
-
 // ---------- 大盤體質明細與資料品質 ----------
 function renderHealth(m = state.healthMkt || state.market) {
   if (!m?.dates?.length) return;
@@ -647,7 +575,6 @@ async function init() {
   [state.watch, state.observe, state.kws] = await Promise.all([getWatchlist(), getObserve(), getKeywords()]);
   try { state.info = await getStockInfo(); } catch (e) { state.info = {}; }
   renderThemes();
-  $('stockList').innerHTML = Object.keys(state.info).filter((id) => /^\d{4}$/.test(id)).map((id) => `<option value="${id} ${esc(state.info[id].name)}"></option>`).join('');
   state.market = await readMarket();
   try { await loadBuiltin(); state.fine = fineAll((await chrome.storage.sync.get('clsOverride')).clsOverride || {}); } catch (e) { state.fine = null; }
   state.clsOv = (await chrome.storage.sync.get('clsOverride')).clsOverride || {};
@@ -704,11 +631,12 @@ async function runScan() {
   renderScanTbl();
 }
 function renderScanTbl() {
-  const hits = scanS.scan?.hits || [];
+  const hits = (scanS.scan?.hits || []).filter((h) => !$('scanMine').checked || h.watch);
   $('setupSeg').innerHTML = setupTags(hits, scanS.filter);
   $('scanTbl').innerHTML = SCAN_HEAD + `<tbody id="scanBody">${scanRows(hits, { filter: scanS.filter, sort: scanS.sort, models: scanS.models })}</tbody>`;
 }
 $('setupSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; scanS.filter = scanS.filter === b.dataset.k ? null : b.dataset.k; renderScanTbl(); });
+$('scanMine').addEventListener('change', renderScanTbl);
 $('sortSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]');
   if (!b) return;
@@ -717,12 +645,17 @@ $('sortSeg').addEventListener('click', (e) => {
   renderScanTbl();
 });
 $('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a')) location.href = 'plan.html#' + encodeURIComponent(tr.dataset.id); });
-// 從個股頁「看這條產業鏈」連過來
-const chainHash = location.hash.match(/^#chain=([0-9A-Z]{4})$/);
-if (chainHash) { state.chainCode = chainHash[1]; setTimeout(() => { $('trTabs').querySelector('[data-tr="chain"]').click(); $('trCard').scrollIntoView({ block: 'start' }); }, 0); }
-// 從個股頁「看集團」連過來
-const grpHash = location.hash.match(/^#group=([0-9A-Z]{4,6})$/);
-if (grpHash) { state.grp = { sort: 'size', two: false, q: grpHash[1] }; $('grpQ').value = grpHash[1]; setTimeout(() => { $('trTabs').querySelector('[data-tr="groups"]').click(); $('trCard').scrollIntoView({ block: 'start' }); }, 0); }
-if (location.hash === '#secPick') setTimeout(() => $('pickTabs').querySelector('[data-pk="scan"]').click(), 0);
-
-installStockSuggest();
+// ---------- 分頁：大盤與異常、題材與產業、選股、公告 ----------
+function setMk(t) {
+  document.querySelectorAll('[data-mk-panel]').forEach((p) => { p.hidden = p.dataset.mkPanel !== t; });
+  document.querySelectorAll('#mkTabs [data-mk]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mk === t)));
+  if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
+}
+$('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) { setMk(b.dataset.mk); history.replaceState(null, '', '#' + b.dataset.mk); } });
+// 從別頁連過來：#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
+const [hk, hv] = location.hash.slice(1).split('=');
+if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="chain"]').click(); }, 0); }
+else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="groups"]').click(); }, 0); }
+else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { setMk('pick'); $('pickTabs').querySelector(`[data-pk="${['strong', 'rev', 'scan', 'ww', 'movers'].includes(hv) ? hv : 'scan'}"]`).click(); }, 0);
+else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
+else if (['market', 'theme', 'news'].includes(hk)) setTimeout(() => { setMk(hk); if (hk === 'theme' && hv === 'rotation') $('trTabs').querySelector('[data-tr="rotation"]').click(); }, 0);

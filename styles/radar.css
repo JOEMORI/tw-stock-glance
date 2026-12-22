@@ -184,3 +184,5 @@
 .rm-wrap { max-height: 620px; overflow: auto; }
 .rm-wrap thead th { position: sticky; top: 0; background: var(--card); }
 .rm-wrap + .tr-sub { margin-top: 24px; }
+.mk-tabs { margin: 14px 0 16px; width: max-content; max-width: 100%; }
+.intel > li:not(:has(.body)) { display: block; }

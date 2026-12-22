@@ -49,7 +49,7 @@ await test('離月線太遠：提醒波動大，不說會跌', () => {
   const b = mk((i) => (i < 190 ? 100 + i * 0.1 : 119 + (i - 189) * 2.5));
   const c = entryCheck(b, { rs: 60 });
   assert.equal(c.key, 'wait');
-  assert.equal(c.state, 'far'); assert.match(c.label, /波動大/); assert.match(c.ev, /40%/);
+  assert.equal(c.state, 'far'); assert.match(c.label, /波動大/); assert.match(c.ev, /33%/);
   assert.equal(c.items.find((x) => x.k === 'bias').status, 'warn');
 });
 await test('下跌趨勢：標示狀態，並寫明約一半的股票其實表現較好', () => {

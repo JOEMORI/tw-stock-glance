@@ -50,7 +50,7 @@ jobs:
   model:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}   # 選填：到 finmindtrade.com 免費註冊，可提高查詢上限
       KRONOS_BUDGET_MIN: '25'
@@ -80,7 +80,7 @@ jobs:
       - name: 回填全市場歷史行情
         if: github.event_name != 'push'
         continue-on-error: true
-        run: node scripts/history.mjs .model/history.json .cache/store.json 760 15
+        run: node scripts/history.mjs .model/history.json .cache/store.json 2090 25   # 補到 2019 年，約需四到五天；之後每天只補一天
       - name: 模型股票範圍
         if: github.event_name != 'push'
         continue-on-error: true
@@ -103,7 +103,8 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p .model/out
-          python scripts/model/factor_rank.py .model/history.json .model/factor.tmp.json && mv .model/factor.tmp.json .model/out/factor.json
+          python scripts/model/revenue_yoy.py scripts/model/rev-yoy.json.gz .model/rev-yoy.json
+          python scripts/model/factor_rank.py .model/history.json .model/factor.tmp.json .model/rev-yoy.json && mv .model/factor.tmp.json .model/out/factor.json
       - name: Kronos 預測
         if: github.event_name != 'push'
         continue-on-error: true

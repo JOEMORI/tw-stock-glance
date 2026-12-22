@@ -25,5 +25,5 @@ test('同一期只新 3 天；持股比自選股急，之後都降到其他', ()
   assert.equal(fundItems('1', '甲', markFresh('1', s(), seen, '2026-04-08'), { holding: true })[0].pri, 1);
   assert.equal(fundItems('1', '甲', markFresh('1', s(), seen, '2026-04-11'))[0].pri, 2);
   const it = fundItems('1', '甲', markFresh('1', s(), seen, '2026-04-12'), { holding: true })[0];
-  assert.equal(it.pri, 4); assert.match(it.title, /17 期較差/);
+  assert.equal(it.pri, 4); assert.match(it.title, /71 期較差/);
 });

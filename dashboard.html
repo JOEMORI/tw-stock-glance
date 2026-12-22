@@ -7,6 +7,7 @@
 <link rel="icon" href="icons/icon32.png">
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/dashboard.css">
+<link rel="stylesheet" href="styles/panels.css">
 </head>
 <body>
 <div class="wrap">
@@ -54,7 +55,6 @@
     <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
     <a href="intraday.html" data-page="intraday" title="盤中、隔日計畫、持股"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
-    <a href="research.html" data-page="research" title="波段、持股風險、監控"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"></path></svg><span class="pg-t"><b>研究中心</b><span>波段、持股風險、監控</span></span></a>
   </nav>
 
 
@@ -103,7 +103,7 @@
       <ul id="ovList" class="ov-list"></ul>
       <datalist id="clsCats"></datalist>
       <p class="muted small side-note">只列今天新發生的訊號</p>
-      <div class="side-cal side-obs" id="obsWrap" hidden>
+      <div class="side-cal side-obs" id="obsWrap">
         <h3 class="side-sub">觀察清單</h3>
         <ul id="obsList" class="obs-mini"></ul>
       </div>
@@ -155,10 +155,10 @@
             <div id="entryChecks" class="entry-checks"></div>
             <div class="entry-side"><div id="entryPrices" class="entry-prices"></div><div id="ladder" class="ladder"></div></div>
           </div>
+          <div id="entryRisk" class="entry-risk"></div>
           <div id="sigBox" class="sig-box"></div>
           <details id="moreBox" class="more-box">
-            <summary>更多：這套規則的歷史回測、接下來 5 天、多因子排名、價位提醒</summary>
-          <div id="entryBt" class="entry-bt"></div>
+            <summary>更多：接下來 5 天、多因子排名、價位提醒</summary>
           <div id="fcBox"></div>
         <form id="alertForm" class="alert-form">
           <span class="muted small">價位提醒</span>
@@ -294,7 +294,7 @@
         <div class="row-between">
           <h3>訊號準不準：哪些訊號和模型在你的股票上比較準</h3>
           <div class="score-tools">
-            <div id="scoreTab" class="seg" role="group" aria-label="成績單分類"><button type="button" data-v="ind" aria-pressed="true">指標</button><button type="button" data-v="pred" aria-pressed="false">預測模型</button><button type="button" data-v="rev" aria-pressed="false">本股最近提醒</button></div>
+            <div id="scoreTab" class="seg" role="group" aria-label="成績單分類"><button type="button" data-v="ind" aria-pressed="true">指標</button><button type="button" data-v="pred" aria-pressed="false">預測模型</button><button type="button" data-v="rev" aria-pressed="false">本股最近提醒</button><button type="button" data-v="bt" aria-pressed="false">規則回測</button><button type="button" data-v="mon" aria-pressed="false">資料與模型監控</button></div>
             <div id="scoreSeg" class="seg" role="group" aria-label="範圍"><button type="button" data-v="all" aria-pressed="true">全部自選股</button><button type="button" data-v="cur" aria-pressed="false">本股</button></div>
           </div>
         </div>
@@ -309,7 +309,19 @@
           <p class="muted small">每天收盤記下各模型對自選股與持股的預測，到期後（5 日；多因子 20 日）用實際還原收盤對答案。方向類滿 30 筆、技巧大於 0.02 才算「比擲硬幣準」，之後才會出現在「今天要看的三件事」。多因子比較 80 分以上與 20 分以下兩組的 20 日超額報酬。</p>
         </div>
         <div id="scoreRev" hidden><div id="review" class="review"></div></div>
-        <p class="note score-links">其他「準不準」：進場體檢這套規則在本股的歷史回測在「走勢與體檢」分頁的體檢下方；哪類公告真的會影響股價在<a href="radar.html#impactSec">市場頁</a>；單一隔日計畫重播一萬次的勝率在<a href="plan.html">隔日計畫的時光機</a>。三者回答的對象不同（你的訊號、全市場公告、單一計畫），所以各自留在用得到的地方，這裡集中連結。</p>
+        <div id="scoreBt" hidden>
+          <h4 class="r-sub">體檢的價位在這檔準不準</h4>
+          <div id="entryBt" class="entry-bt"></div>
+          <div class="row-between"><h4 class="r-sub">時光機：把計畫重播一萬次</h4><button id="runTM" class="btn" type="button">開始重播</button></div>
+          <p id="tmFor" class="muted small"></p>
+          <div id="tmOut"></div>
+          <div class="row-between"><h4 class="r-sub">突破就買有沒有用</h4><span id="labNote" class="muted small"></span></div>
+          <p class="muted small">收盤突破前 20 日或 60 日最高價，隔天開盤買、抱 5 天或 10 天收盤賣，過去兩年每筆扣手續費、證交稅和 0.2% 滑價，再跟「同一天隨便買」比較。</p>
+          <div class="r-form"><button class="btn" type="button" id="labOne">測本股</button><button class="btn" type="button" id="labWatch">用全部自選股測</button></div>
+          <div id="labOut" aria-live="polite"></div>
+        </div>
+        <div id="scoreMon" hidden><div class="row-between"><h4 class="r-sub">資料有沒有跟上、模型能不能用</h4><button id="monRefresh" class="btn" type="button">重新檢查</button></div><div id="monBody"></div></div>
+        <p class="note score-links">哪類公告真的會影響股價，在<a href="radar.html#impactSec">市場頁的公告</a>。</p>
       </section>
 
     </main>
