@@ -174,3 +174,9 @@
 .sp.wide, .sp.second { border-color: var(--up); color: var(--up); }
 .sp.weak { border-color: var(--down); color: var(--down); }
 .sp.lead { border-color: var(--ma1); color: var(--ma1); }
+
+.grp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0 14px; }
+.grp-tools input[type="search"] { min-height: 36px; width: 260px; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
+.grp-two { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.grp-tools .seg button:disabled { color: var(--pill); cursor: default; }
+.grp-grid { display: grid; gap: 14px; }

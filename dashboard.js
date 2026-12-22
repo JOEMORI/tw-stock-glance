@@ -42,6 +42,8 @@ import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, MODELS as PMODE
 import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
+import { loadGroups, groupOf, groupHTML } from './lib/groups.js';
+import { spreadOf } from './lib/chain.js';
 
 const LC = window.LightweightCharts;
 
@@ -141,7 +143,7 @@ function setTab(t) {
   for (const sec of document.querySelectorAll('#main > section[data-tab]')) sec.classList.toggle('tab-off', sec.dataset.tab !== t);
   for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
   if (t === 'fund') renderQuality(); // 財報三表只在打開這頁時查
-  if (t === 'rel') renderChainCard();
+  if (t === 'rel') { renderGroupCard(); renderChainCard(); }
   if (t === 'chart') window.dispatchEvent(new Event('resize')); // K 線圖藏起來時寬度是 0，切回來重排
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
@@ -2509,6 +2511,23 @@ async function renderDrivers() {
     <div class="drv">${d.parts.map((p) => `<span>${p.label}</span><span class="drv-bar"><i class="${p.v >= 0 ? 'pos' : 'neg'}" style="width:${Math.max(1, (Math.abs(p.v) / max) * 100).toFixed(1)}%"></i></span><b class="num ${tone(p.v)}">${sg(p.v)}</b>`).join('')}</div>
     <p class="muted small">單季毛利率：${d.gms.map((x) => `${x.label} ${x.gm.toFixed(1)}%`).join(' → ')}${d.trend === 'up' ? '，連續走升' : d.trend === 'down' ? '，<b>連續下滑</b>' : ''}。三項加起來等於營業利益的變化；費用含其他收益及費損。只看本業，不含業外與匯兌。</p>`;
 }
+// ---------- 同一集團 ----------
+async function renderGroupCard() {
+  const id = state.cur;
+  if (!id || state.tab !== 'rel') return;
+  const g = groupOf(await loadGroups(), id);
+  if (state.cur !== id) return;
+  $('secGroup').hidden = !g;
+  if (!g) return;
+  const m = state.market;
+  const key = m?.dates?.length >= 30 ? `${m.dates.at(-1)}:${m.dates.length}` : '';
+  if (key && state.grpKey !== key) { state.grpKey = key; state.grpCalc = spreadOf(m); }
+  state.fine ||= fineAll(state.clsOv || {});
+  $('grMore').href = `radar.html#group=${id}`;
+  $('grBody').innerHTML = groupHTML({ g, r: key ? state.grpCalc(g.members.map((x) => x.id)) : null }, { nameOf, self: id, mine: new Set(state.watch), kindOf: (x) => state.fine?.[x] || '' });
+}
+$('grBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b && b.dataset.open !== state.cur) openStock(b.dataset.open); });
+
 // ---------- 產業鏈位置與同環節競爭力 ----------
 async function renderChainCard() {
   const id = state.cur;
@@ -2553,6 +2572,7 @@ $('chBody').addEventListener('click', (e) => { const b = e.target.closest('[data
 
 function renderFund() {
   renderDrivers();
+  renderGroupCard();
   renderChainCard();
   renderQuality();
   const el = $('fundSum');

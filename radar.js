@@ -14,7 +14,7 @@ import { getRelations } from './lib/relations.js';
 import { THEMES } from './lib/sectors.js';
 import { googleNews } from './lib/gnews.js';
 import { CATS, buildIntel, fetchInsider, impactText } from './lib/intel.js';
-import { $, esc, fmtP, sPct, tone, md } from './lib/format.js';
+import { $, esc, fmtP, sPct, tone, md, ymd } from './lib/format.js';
 import { loadThemes, stageHTML, moversHTML, clustersHTML, gapsHTML, validHTML, howHTML } from './lib/theme-ui.js';
 import { THEME_DEFS } from './lib/themes.js';
 import { pttThemes } from './lib/ptt.js';
@@ -35,6 +35,7 @@ import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
+import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -287,9 +288,11 @@ async function renderThemes() {
   $('rotPanel').hidden = tab !== 'rotation';
   $('chainPanel').hidden = tab !== 'chain';
   $('sectorPanel').hidden = tab !== 'sectors';
+  $('groupPanel').hidden = tab !== 'groups';
   if (tab === 'rotation') { renderRotation(); return; }
   if (tab === 'sectors') { sectorsUI.render(); return; }
   if (tab === 'chain') { renderChain(); return; }
+  if (tab === 'groups') { renderGroups(); return; }
   const d = state.themes;
   if (!d) {
     // 新族群的本機部分不需要 GitHub 的資料
@@ -502,6 +505,29 @@ $('chainPanel').addEventListener('click', (e) => {
   if (b) open(b.dataset.open);
 });
 
+// ---------- 集團股 ----------
+async function renderGroups() {
+  const doc = await loadGroups();
+  if (!doc.list.length) { $('grpBody').innerHTML = '<p class="empty">集團名單讀取失敗，請重新載入插件。</p>'; return; }
+  const m = state.healthMkt || state.market;
+  const k = m?.dates?.length >= 30 ? await chainCalc().catch(() => null) : null; // 行情還沒下載完就先只看名單
+  const g = (state.grp ||= { sort: 'size', q: '', two: false });
+  const rows = groupRows(doc, k?.calc, { minSize: g.two ? 2 : 3, query: g.q, sort: g.sort, nameOf });
+  $('grpNote').textContent = `${rows.length} 個集團・持股資料 ${ymd(doc.asOf)}${k ? `・行情 ${md(m.dates.at(-1))}` : ''}`;
+  const opt = { nameOf, mine: new Set(state.watch), kindOf: (id) => state.fine?.[id] || (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c)) || '' };
+  $('grpBody').innerHTML = rows.length ? rows.map((x) => groupHTML(x, opt)).join('') : '<p class="empty">找不到。這檔可能沒有上市櫃的同集團公司。</p>';
+  $('grpSort').querySelector('[data-v="amt"]').disabled = !k?.flow;
+}
+$('grpQ').addEventListener('input', (e) => { (state.grp ||= { sort: 'size', two: false }).q = e.target.value; renderGroups(); });
+$('grpTwo').addEventListener('change', (e) => { (state.grp ||= { sort: 'size', q: '' }).two = e.target.checked; renderGroups(); });
+$('grpSort').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]');
+  if (!b) return;
+  (state.grp ||= { q: '', two: false }).sort = b.dataset.v;
+  $('grpSort').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  renderGroups();
+});
+
 // ---------- 策略研究室 ----------
 async function runStrategyLab(ids) {
   if (state.labBusy) return;
@@ -654,6 +680,9 @@ $('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[
 // 從個股頁「看這條產業鏈」連過來
 const chainHash = location.hash.match(/^#chain=([0-9A-Z]{4})$/);
 if (chainHash) { state.chainCode = chainHash[1]; setTimeout(() => { $('trTabs').querySelector('[data-tr="chain"]').click(); $('trCard').scrollIntoView({ block: 'start' }); }, 0); }
+// 從個股頁「看集團」連過來
+const grpHash = location.hash.match(/^#group=([0-9A-Z]{4,6})$/);
+if (grpHash) { state.grp = { sort: 'size', two: false, q: grpHash[1] }; $('grpQ').value = grpHash[1]; setTimeout(() => { $('trTabs').querySelector('[data-tr="groups"]').click(); $('trCard').scrollIntoView({ block: 'start' }); }, 0); }
 if (location.hash === '#secPick') setTimeout(() => $('pickTabs').querySelector('[data-pk="scan"]').click(), 0);
 
 installStockSuggest();
