@@ -14,9 +14,11 @@ permissions:
   pages: write
   id-token: write
 
+# 每晚排程和推送各自一組，新的一次會取代還沒跑完的舊的。
+# 2026-12-17 那次卡在發布，後面全部排隊排到被取消，停了好幾天；這樣設定後卡住的會被下一次換掉。
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: site-${{ github.event_name }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -122,6 +124,10 @@ jobs:
   deploy:
     needs: model
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: site-deploy
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -35,6 +35,7 @@ import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
+import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
@@ -300,7 +301,9 @@ async function renderThemes() {
     $('trBody').innerHTML = local || '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
     return;
   }
-  $('trNote').textContent = `資料日期 ${md(d.date)} · 更新於 ${new Date(d.builtAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+  const late = pipelineNotice(d.builtAt, lastReadyTime(), closedName);
+  $('trNote').classList.toggle('late', !!late.level);
+  $('trNote').textContent = `${late.level ? `已 ${late.behind} 個交易日沒更新・` : ''}資料日期 ${md(d.date)} · 更新於 ${new Date(d.builtAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   const themeOf = (id) => THEME_DEFS.find((t) => t.ids.includes(id))?.name;
   const industryOf = (id) => (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c));
   const open = [...$('trBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
@@ -614,7 +617,7 @@ async function init() {
   state.clsOv = (await chrome.storage.sync.get('clsOverride')).clsOverride || {};
   state.ui = (await chrome.storage.local.get('uiCollapsed')).uiCollapsed || {};
   renderHealth();
-  initHolidays().then(() => renderHealth()).catch(() => { /* 沒有休市表就只看週末 */ });
+  initHolidays().then(() => { renderHealth(); renderThemes(); }).catch(() => { /* 沒有休市表就只看週末 */ });
   renderAnomaly();
   renderRotation();
   sectorsUI.render();

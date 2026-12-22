@@ -96,7 +96,12 @@ for (const f of fs.readdirSync(path.join(OUT, 'anns'))) fs.unlinkSync(path.join(
 for (const [id, l] of Object.entries(anns || {})) write(`anns/${id}.json`, l.map(({ at, ...x }) => x));
 write('calendar.json', { confs: confs || {}, exr: exr || {} });
 if (sh) write('tdcc.json', sh);
-// 題材雷達（新聞、PTT、營收、籌碼、美股、異動、新族群）
+// 大事結果：接著上次發布的往下累積
+const { buildEventResults } = await import('./event-results.mjs');
+const evOld = await fetch('https://joemori.github.io/tw-stock-glance/data/events.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) || JSON.parse(fs.readFileSync(new URL('../data/events.json', import.meta.url), 'utf8'));
+const ev = await step('大事結果', () => buildEventResults({ old: evOld.rows }));
+write('events.json', ev || evOld);
+// 題材雷達（新聞、營收、籌碼、美股、異動、新族群）
 const { themeRadar } = await import('./theme-radar.mjs');
 const { getStockInfo } = await import('../lib/api.js');
 // 快取遺失時（例如 GitHub 清掉），從上次發布的網站把歷史紀錄拿回來

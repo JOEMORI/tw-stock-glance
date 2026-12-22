@@ -42,3 +42,5 @@
 .wk-ch ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.6; }
 .cal .tag-intl { display: inline-block; font-size: 12px; padding: 0 6px; margin-right: 8px; border: 1px solid var(--pill); color: var(--muted); vertical-align: 1px; }
 .cal .cal-note { display: block; margin-top: 2px; }
+
+.cal-hit { display: block; font-size: 13px; margin-top: 2px; }

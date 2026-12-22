@@ -36,15 +36,14 @@ a:hover { color: var(--muted); }
 [hidden] { display: none !important; }
 
 /* 三個主要頁面的大按鈕 */
-.pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
-.pages a { display: flex; gap: 14px; align-items: center; padding: 14px 18px; min-height: 68px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); text-decoration: none; }
+.pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 0; }
+.pages a { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 6px 10px; min-height: 44px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); text-decoration: none; }
 .pages a:hover { border-color: var(--ink); }
 .pages a[aria-current='page'] { background: var(--ink); color: #F5F4F0; border-color: var(--ink); }
-.pages a svg { flex: 0 0 auto; }
-.pages .pg-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.pages .pg-t b { font-size: 18px; }
-.pages .pg-t span { font-size: 13px; color: var(--muted); }
-.pages a[aria-current='page'] .pg-t span { color: #B9B5AC; }
+.pages a svg { flex: 0 0 auto; width: 20px; height: 20px; }
+.pages .pg-t { display: flex; flex-direction: column; min-width: 0; }
+.pages .pg-t b { font-size: 16px; }
+.pages .pg-t span { display: none; } /* 說明放在滑過去的提示（title） */
 .pages .pg-badge { font-size: 13px; font-weight: 700; color: #FFF; background: #C0392B; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .pages .pg-badge:empty { display: none; }
 .pages .pg-note { font-size: 12px; color: var(--muted); white-space: nowrap; }

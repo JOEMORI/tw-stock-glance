@@ -12,6 +12,10 @@ import { readArchive } from './lib/archive.js';
 import { instDays } from './lib/flow.js';
 import { readWarn, warnOf } from './lib/warn.js';
 import { macroEvents, loadUsEarnings, earningsEvents, US_BIG, MACRO_UNTIL } from './lib/macro.js';
+import { loadEventResults, impactOf, NEWS_Q } from './lib/event-results.js';
+import { googleNews } from './lib/gnews.js';
+import { loadBuiltin, fineAll } from './lib/classify.js';
+import { getHoldings } from './lib/tracking.js';
 import { weekAhead, checkWeek, tally, settleDates, weekChanges } from './lib/weekahead.js';
 import { $, esc, fmtP, fmtInt, sInt, sPct, tone, arrow, md, fmtCorr } from './lib/format.js';
 
@@ -76,6 +80,26 @@ function sparkSVG(vals, color) {
   const mn = Math.min(...vals), mx = Math.max(...vals);
   const pts = vals.map((v, i) => `${(2 + (i * 116) / (vals.length - 1)).toFixed(1)},${(33 - ((v - mn) / (mx - mn || 1)) * 30).toFixed(1)}`).join(' ');
   return `<svg width="120" height="36" viewBox="0 0 120 36" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+// 剛公布的大事：官方結果；沒有固定格式的（日銀、電價）或還沒整理到的，列新聞標題
+async function renderDone(lastDay, impactHTML) {
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const from = new Date(Date.parse(lastDay) - 9 * 864e5).toISOString().slice(0, 10);
+  const evs = macroEvents(from, today).filter((e) => e.key && !/待公告/.test(e.t) && (e.date < today || e.scope === 'tw')).reverse();
+  const res = await loadEventResults().catch(() => []);
+  const rows = [];
+  for (const e of evs) {
+    const r = res.find((x) => x.date === e.date && x.key === e.key);
+    let body = r ? `<b>${esc(r.text)}</b> <a class="small" href="${esc(r.url)}" target="_blank" rel="noopener">官方公告</a>` : '';
+    if (!r) {
+      const age = Math.ceil((Date.now() - Date.parse(e.date)) / 864e5) + 1;
+      const news = (await googleNews(NEWS_Q[e.key], { days: Math.max(4, age), limit: 12 }).catch(() => [])).filter((n) => n.date.slice(0, 10) >= e.date).slice(0, 2);
+      body = news.length ? news.map((n) => `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="muted small">${esc(n.source)}</span>`).join('<br>') : '<span class="muted">結果還沒整理到</span>';
+    }
+    rows.push(`<div class="intl"><span class="muted num">${md(e.date)}（${wd(e.date)}）</span><span><span class="tag-intl">${e.scope === 'tw' ? '國內政策' : '國際'}</span>${esc(e.t)}：${body}${impactHTML(e.key, r ? r.dir : null)}</span></div>`);
+  }
+  $('calDone').innerHTML = rows.join('') || '<div><span></span><span class="muted">最近沒有央行會議、美國重要數據或電價審議。</span></div>';
 }
 
 async function init() {
@@ -179,7 +203,13 @@ async function init() {
   for (const d of settleDates(days[0], days[4])) cal.push({ d, t: '台指期、台指選擇權月結算（結算前後波動常放大）' });
   // 國際與國內政策：央行、電價審議會、美國數據、美股休市；美股大型科技股財報（含週末，週五晚上、週六凌晨的事件台股週一反應）
   const intlTo = new Date(Date.parse(days[4] + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-  for (const e of macroEvents(days[0], intlTo)) cal.push({ d: e.date, t: e.t, note: e.note, intl: true, tw: e.scope === 'tw' });
+  // 和你有關：依細分類對照自選股與持股
+  let fine = {};
+  try { await loadBuiltin(); fine = fineAll((await chrome.storage.sync.get('clsOverride')).clsOverride || {}); } catch (e) { /* 沒有分類就不列 */ }
+  const mine = [...new Set([...(await getHoldings().catch(() => [])).map((h) => h.id), ...ids])];
+  const impactHTML = (key, dir) => impactOf(key, mine, (x) => fine[x], dir).map((g) => `<span class="cal-hit">和你有關：${g.ids.map((x) => link(x, name(x))).join('、')}${g.why ? `<span class="muted">（${esc(g.why)}）</span>` : ''}</span>`).join('');
+  for (const e of macroEvents(days[0], intlTo)) cal.push({ d: e.date, t: e.t, note: e.note, intl: true, tw: e.scope === 'tw', hit: impactHTML(e.key, null) });
+  await renderDone(lastDay, impactHTML);
   const earn = await loadUsEarnings();
   const bigIds = new Set(Object.keys(US_BIG));
   const big = earningsEvents(earn, days[0], intlTo, bigIds);
@@ -187,7 +217,7 @@ async function init() {
   const intlNote = days[4] > MACRO_UNTIL ? '國際行事曆內建到 2027 年底，請更新插件。' : (!earn ? '美股財報日這次沒抓到，稍後重新整理。' : '');
   cal.sort((a, b) => (a.d < b.d ? -1 : 1));
   $('calendar').innerHTML = cal.length
-    ? cal.map((c) => `<div${c.intl ? ' class="intl"' : ''}><span class="muted num">${md(c.d)}（${wd(c.d)}）</span><span>${c.intl ? `<span class="tag-intl">${c.tw ? '國內政策' : '國際'}</span>` : ''}${esc(c.t)}${c.note ? `<span class="muted small cal-note">${esc(c.note)}</span>` : ''}</span></div>`).join('') + (intlNote ? `<div><span></span><span class="muted small">${esc(intlNote)}</span></div>` : '')
+    ? cal.map((c) => `<div${c.intl ? ' class="intl"' : ''}><span class="muted num">${md(c.d)}（${wd(c.d)}）</span><span>${c.intl ? `<span class="tag-intl">${c.tw ? '國內政策' : '國際'}</span>` : ''}${esc(c.t)}${c.note ? `<span class="muted small cal-note">${esc(c.note)}</span>` : ''}${c.hit || ''}</span></div>`).join('') + (intlNote ? `<div><span></span><span class="muted small">${esc(intlNote)}</span></div>` : '')
     : `<div><span class="muted num">${md(days[0])}–${md(days[4])}</span><span>自選股與關聯公司下週沒有已知的法說會、財報、除權息或營收公布。</span></div>`;
 
   // 摘要

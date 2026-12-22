@@ -6,9 +6,7 @@ import { getHoldings, savePlan } from './lib/tracking.js';
 import { analyze } from './lib/indicators.js';
 import { loadChains, peerGroups } from './lib/chain.js';
 import { loadBuiltin, fineAll } from './lib/classify.js';
-import { yahooSymbol } from './lib/yahoo.js';
-import { yahooIntradayHistory } from './lib/intraday.js';
-import { analyzeShortTerm, analyzeSwing, backtestShortTerm, equalWeightReturnIndex } from './lib/trading-modes.js';
+import { analyzeSwing, equalWeightReturnIndex } from './lib/trading-modes.js';
 import { getModels, stockForecast, factorTrusted } from './lib/predict.js';
 import { loadPredLog, evalPreds, forwardFromMarket } from './lib/predlog.js';
 import { readMarket } from './lib/market.js';
@@ -20,9 +18,13 @@ import { auditDataSources, auditModels, compareModelDrift } from './lib/monitori
 import { buildTradeProposal, toPlan } from './lib/trade-pipeline.js';
 import { DEFAULT_COSTS } from './lib/twrules.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
+import { pipelineNotice } from './lib/freshness.js';
+import { loadThemes } from './lib/theme-ui.js';
+import { loadUsEarnings } from './lib/macro.js';
+import { fetchWithTimeout } from './lib/net.js';
 
 initScale();
-const state = { info: {}, mode: 'swing', chains: { list: [] }, fine: {}, market: undefined, ps: {}, seq: 0 };
+const state = { info: {}, chains: { list: [] }, fine: {}, market: undefined, ps: {}, seq: 0 };
 const nameOf = (id) => state.info[id]?.name || id;
 const setStatus = (t, err) => { $('status').textContent = t || ''; $('status').classList.toggle('err', !!err); };
 const p1 = (v, d = 1) => (v == null ? '–' : `${v.toFixed(d)}%`);            // 大小，不帶正負號
@@ -41,59 +43,21 @@ $('rTabs').addEventListener('click', (e) => {
   if (b.dataset.rTab === 'monitor') loadMonitor();
 });
 
-// ---------------------------------------------------------------- 短線與波段
-const NOTE = { swing: '還原除權息的日 K，和同環節公司、全市場平均比較', short: 'Yahoo 5 分鐘線，約延遲 20 分鐘，不適合拿來當下單依據' };
-function setMode(m) {
-  state.mode = m;
-  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
-  $('modeNote').textContent = NOTE[m];
-}
-document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.mode); if ($('modeStock').value.trim()) runMode(); }));
+// ---------------------------------------------------------------- 波段分析
 $('modeForm').addEventListener('submit', (e) => { e.preventDefault(); runMode(); });
 
 async function runMode() {
   const id = $('modeStock').value.trim().slice(0, 4);
   if (!isStock(id)) { $('modeResult').innerHTML = '<p class="empty">請輸入四碼股票代號。</p>'; return; }
-  const seq = ++state.seq, mode = state.mode;
+  const seq = ++state.seq;
   $('modeResult').innerHTML = `<p class="muted">正在分析${esc(nameOf(id))}</p>`;
   try {
     const raw = await loadStock(id, { lite: true });
     const a = analyze(raw);
     if (a.empty) throw new Error('沒有足夠的日 K');
-    const html = mode === 'short' ? await shortView(id, raw) : await swingView(id, raw, a);
+    const html = await swingView(id, raw, a);
     if (seq === state.seq) { $('modeResult').innerHTML = html; }
   } catch (e) { if (seq === state.seq) $('modeResult').innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
-}
-
-async function shortView(id, raw) {
-  state.plan = null;
-  const s = await yahooIntradayHistory(yahooSymbol('tw', id, state.info[id]?.type || raw.type));
-  if (!s.current) return '<p class="empty">Yahoo 沒有這檔的盤中資料。</p>';
-  const prev = s.prevClose;
-  const r = analyzeShortTerm(s.current.bars, { prevClose: prev, priorSessions: s.history.map((x) => x.bars) });
-  const b = backtestShortTerm(s.history);
-  const head = r.status !== 'ok' ? `<p class="muted">${md(s.current.date)} 開盤不到 30 分鐘，還不能分析。</p>` : `
-    <h3 class="r-sub">${esc(nameOf(id))}　${esc(r.label)} <span class="muted small">${md(s.current.date)} ${esc(r.last.slot)}</span></h3>
-    <div class="r-grid">
-      ${item('最新價', fmtP(r.last.close), prev ? `比前一日收盤 ${sPct((r.last.close / prev - 1) * 100, 1)}` : '')}
-      ${item('當日均價（VWAP）', fmtP(r.vwap), r.vwapSide === 'above' ? '現價在均價之上' : '現價在均價之下')}
-      ${item('開盤 30 分鐘區間', `${fmtP(r.openingRange.low)} 到 ${fmtP(r.openingRange.high)}`, r.falseBreakout ? '突破後又跌回，可能是假突破' : r.breakout ? '目前在區間之上' : '還沒突破上緣')}
-      ${item('近 15／30／60 分鐘', ['15m', '30m', '60m'].map((k) => signed(r.momentumHorizons[k])).join('／'))}
-      ${item('同時段量比', r.rvol.value == null ? '–' : `${r.rvol.value.toFixed(2)} 倍`, r.rvol.value == null ? '完整的歷史交易日不到 5 天' : `和前 ${r.rvol.n} 個完整交易日同一時間比`)}
-    </div>`;
-  const few = b.trades < 30;
-  return `${head}
-    <h3 class="r-sub">這個做法過去有沒有用</h3>
-    <p class="muted small">規則：突破開盤 30 分鐘高點，下一根開盤買，跌破區間低點停損、賺到兩倍風險停利，最多抱 30 分鐘，扣手續費、證交稅與滑價。</p>
-    <div class="r-grid">
-      ${item('交易次數', b.trades, `${b.sessions} 個完整交易日`)}
-      ${item('賺錢比例', b.winRate == null ? '–' : `${Math.round(b.winRate * 100)}%`)}
-      ${item('平均每筆', signed(b.average, 2), '已扣成本')}
-      ${item('較舊／較新', `${signed(b.split.older.average, 2)}／${signed(b.split.newer.average, 2)}`, `${b.split.older.trades}／${b.split.newer.trades} 次`)}
-      ${item('最慘一筆', signed(b.maxLoss, 2))}
-    </div>
-    <p class="${!few && b.average > 0 && b.split.older.average > 0 && b.split.newer.average > 0 ? '' : 'r-warn'}">${b.trades === 0 ? '這段期間沒有出現訊號。' : b.average <= 0 ? '扣掉成本後平均是賠錢的，這個做法在這檔上沒有優勢。' : few ? '平均有賺，但不到 30 次，還不能當真。' : b.split.older.average > 0 && b.split.newer.average > 0 ? '前後兩段平均都有賺，但只有約 60 天資料，仍要保守看。' : '前後兩段結果不一致，優勢不穩定。'}</p>
-    <p class="muted small">證交稅以 0.3% 計算，當沖實際稅率可能較低。免費來源只提供約 60 天 5 分鐘線${s.dropped ? `，其中 ${s.dropped} 天資料不完整已排除` : ''}。短線沒有經過驗證的預測模型，所以不提供進場方案。</p>`;
 }
 
 async function swingView(id, raw, a) {
@@ -211,7 +175,10 @@ async function loadMonitor() {
     src.push({ key: 'fq', label: '季財報', source: '公開資訊觀測站', updatedAt: finAt, count: fq.length, staleAfterMs: 14 * DAY });
     src.push({ key: 'chains', label: '產業鏈分類', source: '櫃買中心', updatedAt: state.chains.generated ? `${state.chains.generated}T00:00:00Z` : null, count: state.chains.list.length, staleAfterMs: 120 * DAY });
     const models = (await getModels().catch(() => ({}))) || {};
-    for (const [k, label] of [['kronos', 'Kronos 模型結果'], ['factor', '多因子模型結果']]) src.push({ key: k, label, source: 'GitHub 每晚計算', updatedAt: models[k]?.date ? `${models[k].date}T14:00:00Z` : null, count: null, staleAfterMs: 12 * DAY });
+    for (const [k, label] of [['kronos', 'Kronos 模型結果'], ['factor', '多因子模型結果']]) src.push({ key: k, label, source: 'GitHub 每晚計算', updatedAt: models[k]?.date ? `${models[k].date}T14:00:00Z` : null, count: null, staleAfterMs: 30 * DAY, errors: [pipelineNotice(models[k]?.date && `${models[k].date}T06:30:00Z`, lastReadyTime(), closedName).level && '落後 2 個交易日以上'].filter(Boolean) });
+    const [themes, us] = await Promise.all([loadThemes(async (u) => { const r = await fetchWithTimeout(u, { cache: 'no-cache' }, 15_000); if (!r.ok) throw new Error(r.status); return r.json(); }).catch(() => null), loadUsEarnings().catch(() => null)]);
+    src.push({ key: 'themes', label: '題材雷達', source: 'GitHub 每晚整理', updatedAt: themes?.builtAt || null, count: themes?.themes?.length ?? null, staleAfterMs: 30 * DAY, errors: [pipelineNotice(themes?.builtAt, lastReadyTime(), closedName).level && '落後 2 個交易日以上'].filter(Boolean) });
+    src.push({ key: 'us', label: '美股財報日', source: 'GitHub 每晚整理', updatedAt: us?.updated || null, count: us?.rows?.length ?? null, staleAfterMs: 30 * DAY, errors: [pipelineNotice(us?.updated, lastReadyTime(), closedName).level && '落後 2 個交易日以上'].filter(Boolean) });
     const data = auditDataSources(src);
     const log = await loadPredLog();
     const fwd = m?.dates?.length ? forwardFromMarket(m) : null;
@@ -235,10 +202,9 @@ $('monRefresh').addEventListener('click', () => { state.market = undefined; load
 
 // ---------------------------------------------------------------- 初始化
 async function init() {
-  setMode('swing');
   const { convention } = await getSettings();
   document.documentElement.dataset.convention = convention;
-  initHolidays().catch(() => {});
+  await initHolidays().catch(() => {});
   const [info, chains, ps] = await Promise.all([getStockInfo().catch(() => ({})), loadChains(), chrome.storage.sync.get(['planSettings', 'clsOverride']), loadBuiltin().catch(() => {})]);
   state.info = info; state.chains = chains; state.ps = ps.planSettings || {}; state.fine = fineAll(ps.clsOverride || {});
   $('stockList').innerHTML = Object.keys(info).filter(isStock).map((id) => `<option value="${id} ${esc(info[id].name)}"></option>`).join('');

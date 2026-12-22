@@ -10,9 +10,9 @@ import { loadStock, loadEntity, loadChips, getStockInfo } from './lib/api.js';
 import { ensureArchive } from './lib/archive.js';
 import { ensureWarn, warnOf, warnLine } from './lib/warn.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
-import { ensureMopsHistory, ensurePeHistory } from './lib/backfill.js';
+import { ensureMopsHistory, ensurePeHistory, readPrefix } from './lib/backfill.js';
 import { analyze, weekBand, weekKeyOf, alertSignals, signalReliability, weakSignal } from './lib/indicators.js';
-import { nextRefreshTime, READY } from './lib/time.js';
+import { nextRefreshTime, READY, lastReadyTime } from './lib/time.js';
 import { loadShareholding } from './lib/tdcc.js';
 import { getRelations } from './lib/relations.js';
 import { ensureMarket, ensureDetail, readDetail, readMarket } from './lib/market.js';
@@ -21,12 +21,16 @@ import { instStats, marginStats, brokerStats, chipSignals, chipJournal, mergeChi
 import { patchData } from './lib/patch.js';
 import { collectConferences } from './lib/conferences.js';
 import { collectExRights } from './lib/exright.js';
-import { initHolidays } from './lib/holidays.js';
+import { initHolidays, closedName } from './lib/holidays.js';
 import { recordDay, itemsFromAnalysis } from './lib/journal.js';
 import { newAnnouncements } from './lib/announce.js';
 import { pulseOf, journalItems } from './lib/pulse.js';
 import { THEMES } from './lib/sectors.js';
 import { evaluateAll, getHoldings } from './lib/tracking.js';
+import { evaluateTheses } from './lib/thesis.js';
+import { singles } from './lib/chain.js';
+import { pipelineNotice } from './lib/freshness.js';
+import { loadUsEarnings } from './lib/macro.js';
 import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
 import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, settlePreds } from './lib/predlog.js';
@@ -199,7 +203,21 @@ async function dailyRefresh() {
     });
   } catch (e) { /* 追蹤失敗不影響其他通知 */ }
   // 今天要看的三件事：持股、計畫、大盤、強度、題材、自選股訊號放在一起排序
-  const items = [...track.events, ...fcItems];
+  let th = { items: [] };
+  try {
+    const fq = await readPrefix('fq:');
+    th = await evaluateTheses({
+      nameOf, today,
+      getCtx: async (id) => {
+        const raw = await loadStock(id, { lite: !ids.includes(id), want: detail?.date });
+        const a = analyze(patchData(raw, detail, id));
+        return a.empty ? null : { close: a.last.close, date: a.last.time, daily: a.daily, revenue: raw.revenue || [], quarters: singles(fq, id), pe: a.per?.PER || null };
+      },
+    });
+  } catch (e) { /* 失效條件檢查失敗不影響其他通知 */ }
+  const items = [...track.events, ...th.items, ...fcItems];
+  // 每晚整理的資料落後太多：放進收盤通知，免得一直看著舊資料
+  try { const late = pipelineNotice((await loadUsEarnings())?.updated, lastReadyTime(), closedName); if (late.level) items.push({ pri: 2, kind: '資料', text: `每晚整理的資料已 ${late.behind} 個交易日沒更新，題材與模型是舊的` }); } catch (e) { /* 略過 */ }
   if (pulse) {
     items.push(...regimeItems(pulse.regime, pulse.regimePrev));
     items.push(...rsItems(ids, pulse.rs, pulse.rsPrev, nameOf));
@@ -208,7 +226,7 @@ async function dailyRefresh() {
   for (const f of flagged) items.push({ pri: f.bear ? 2 : 3, kind: '自選股', id: f.id, text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}` });
   const brief = buildBrief(items);
   // 計畫與持股是你自己設的，不管通知開關都發；其他只在開啟通知時發
-  const urgent = track.events.length > 0;
+  const urgent = track.events.length > 0 || th.items.some((x) => x.fresh);
   if (brief.top.length && (urgent || (notify && brief.top.some((x) => x.pri <= 3)))) {
     chrome.notifications.create('brief-' + Date.now(), {
       type: 'basic',

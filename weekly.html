@@ -25,11 +25,11 @@
     </div>
   </header>
   <nav class="pages" aria-label="主要頁面">
-    <a href="dashboard.html" data-page="dashboard"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
-    <a href="radar.html" data-page="radar"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
-    <a href="weekly.html" data-page="weekly" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
-    <a href="intraday.html" data-page="intraday"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
-    <a href="research.html" data-page="research"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"></path></svg><span class="pg-t"><b>研究中心</b><span>短線波段、持股風險、監控</span></span></a>
+    <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
+    <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
+    <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、隔日計畫、持股"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
+    <a href="research.html" data-page="research" title="波段、持股風險、監控"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"></path></svg><span class="pg-t"><b>研究中心</b><span>波段、持股風險、監控</span></span></a>
   </nav>
 
 
@@ -40,13 +40,16 @@
     <div class="table-box"><table class="tbl num wk-sig"><thead><tr><th class="l">依據</th><th class="l">現在</th><th>判斷</th><th>過去一年準確率</th></tr></thead><tbody id="mktSigs"></tbody></table></div>
     <p class="note">準確率：過去一年每週用當時的資料做同樣的判斷，之後 5 個交易日加權指數真的同方向的比例（括號是次數）。只有次數 15 次以上、準確率 55% 以上的依據才算進「綜合」。猜大盤方向本來就很難，55% 已經算有參考價值。</p>
     <p id="mktCheck" class="wk-line"></p>
+    <h3>剛公布的大事</h3>
+    <div id="calDone" class="cal"></div>
+    <p class="note">「和你有關」依產業對照你的自選股與持股；括號裡是一般的影響方向，不是漲跌預測。</p>
     <h3>下週大事</h3>
     <div id="calendar" class="cal"></div>
   </section>
 
   <section class="wk-sec">
     <h2>自選股這週什麼變了</h2>
-    <p class="note">跟上週比的轉折：體檢結論改變、跌破或站上週線支撐壓力、外資由賣轉買、被列注意或處置、掉進估價的便宜區間。</p>
+    <p class="note">跟上週比的轉折：轉為或脫離下跌趨勢、跌破或站上週線支撐壓力、外資由賣轉買、被列注意或處置、掉進估價的便宜區間。</p>
     <div id="changes" class="wk-changes"></div>
   </section>
 

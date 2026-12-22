@@ -25,13 +25,14 @@ const pull = (i) => (i < 100 ? 90 + i * 0.3 : i < 140 ? 120 + 2 * Math.sin(i / 3
 const goodCtx = { rs: 75, regime: { level: 'on', label: '偏積極' }, chips: { score: 0, label: '多空互見', up: [], dn: [] } };
 
 console.log('結論');
-await test('回檔到支撐、上方空間夠：可以考慮，附進場、停損、目標', () => {
+await test('回檔到支撐、上方空間夠：狀態是「沒有明顯警訊」，附參考價位，並寫明實測沒有優勢', () => {
   const c = entryCheck(mk(pull).slice(0, 195), goodCtx);
   assert.equal(c.key, 'go');
   assert.match(c.why, /支撐/);
   assert.ok(c.price.stop < c.price.close && c.price.target > c.price.close);
   assert.ok(c.price.rr >= 1.5);
   assert.match(c.how, /停損/);
+  assert.equal(c.state, 'fit'); assert.equal(c.label, '沒有明顯警訊'); assert.match(c.ev, /沒有比同一天買其他股票好/);
 });
 await test('卡在壓力下方：先等，告訴你等回到哪', () => {
   const c = entryCheck(mk(pull), goodCtx);
@@ -44,15 +45,16 @@ await test('帶量突破、上方沒有壓力：可以考慮', () => {
   assert.equal(c.key, 'go');
   assert.ok(c.price.breakout);
 });
-await test('離月線太遠：先等回檔，不追高', () => {
+await test('離月線太遠：提醒波動大，不說會跌', () => {
   const b = mk((i) => (i < 190 ? 100 + i * 0.1 : 119 + (i - 189) * 2.5));
   const c = entryCheck(b, { rs: 60 });
   assert.equal(c.key, 'wait');
-  assert.match(c.why, /追高/);
-  assert.equal(c.items.find((x) => x.k === 'bias').status, 'bad');
+  assert.equal(c.state, 'far'); assert.match(c.label, /波動大/); assert.match(c.ev, /40%/);
+  assert.equal(c.items.find((x) => x.k === 'bias').status, 'warn');
 });
-await test('下跌趨勢：先別進', () => {
-  assert.equal(entryCheck(mk((i) => 200 - i * 0.5), {}).key, 'no');
+await test('下跌趨勢：標示狀態，並寫明約一半的股票其實表現較好', () => {
+  const c = entryCheck(mk((i) => 200 - i * 0.5), {});
+  assert.equal(c.key, 'no'); assert.equal(c.state, 'down'); assert.match(c.ev, /一半/);
 });
 await test('價格面可以，但籌碼或大盤不理想：降為先等', () => {
   const c = entryCheck(mk(pull).slice(0, 195), { ...goodCtx, regime: { level: 'off', label: '偏保守' } });

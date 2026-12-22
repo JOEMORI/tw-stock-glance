@@ -9,7 +9,7 @@ import { readWarn, ensureWarn, warnOf, warnTag, warnLine } from './lib/warn.js';
 import { entryCheck, entryBacktest } from './lib/entry.js';
 import { fundCheck, yrsText, valuePrices } from './lib/fund.js';
 import { loadQuality, earningsQuality, isFinancial } from './lib/quality.js';
-import { loadChains, positions, posName, peerGroups, rankIn, finOf, drivers } from './lib/chain.js';
+import { loadChains, positions, posName, peerGroups, rankIn, finOf, drivers, singles, spreadOf } from './lib/chain.js';
 import { ensureMopsHistory, ensurePeHistory, fundSnapshot, readPrefix } from './lib/backfill.js';
 import { sizePosition, DEFAULT_COSTS } from './lib/twrules.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
@@ -28,7 +28,9 @@ import { collectConferences } from './lib/conferences.js';
 import { loadCalendar, addCustomEvent, removeCustomEvent } from './lib/calendar.js';
 import { loadShareholding, holdingSeries } from './lib/tdcc.js';
 import { googleNews } from './lib/gnews.js';
-import { initHolidays, gapNote } from './lib/holidays.js';
+import { initHolidays, closedName } from './lib/holidays.js';
+import { marketNotice, pipelineNotice, ACTIONS_URL } from './lib/freshness.js';
+import { loadUsEarnings } from './lib/macro.js';
 import { loadForeignHolding } from './lib/qfii.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { lastReadyTime } from './lib/time.js';
@@ -43,7 +45,9 @@ import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { loadGroups, groupOf, groupHTML } from './lib/groups.js';
-import { spreadOf } from './lib/chain.js';
+import { RULES as TH_RULES, getTheses, saveThesis, cleanRules, checkRules, evaluateTheses } from './lib/thesis.js';
+import { makeBackup, applyBackup, checkBackup, summarize, toBlob, fromFile } from './lib/backup.js';
+import { loadEventResults, impactOf } from './lib/event-results.js';
 
 const LC = window.LightweightCharts;
 
@@ -671,15 +675,28 @@ async function refreshAll(force) {
   if (errors.length) setStatus(errors[0] + (errors.length > 1 ? ` 等 ${errors.length} 項` : ''), true);
   else {
     const last = latestDate();
-    const gap = gapNote(last, lastReadyTime());
-    setStatus((t ? '更新於 ' + t.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '') + (gap ? ` · 最新交易日 ${md(last)}；${gap}` : ''));
+    const gap = marketNotice(last, lastReadyTime(), closedName).status;
+    setStatus((t ? '更新於 ' + t.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '') + (gap ? `・${gap}` : ''));
   }
+  renderStale();
   renderAsOf();
   renderOverview();
   loadOverviewCal();
   renderBrief();
 }
 
+// 資料落後就直接寫在最上面，不要讓人看著舊資料做決定
+async function renderStale() {
+  const last = latestDate(), exp = lastReadyTime();
+  const out = [];
+  if (last) out.push(marketNotice(last, exp, closedName).text);
+  const e = await loadUsEarnings().catch(() => null); // 每晚都會重寫，拿它的時間當作排程有沒有跑
+  const p = pipelineNotice(e?.updated, exp, closedName);
+  if (p.text) out.push(`${p.text}<a href="${ACTIONS_URL}" target="_blank" rel="noopener">看排程狀態</a>`);
+  const list = out.filter(Boolean);
+  $('staleBar').hidden = !list.length;
+  $('staleBar').innerHTML = list.map((x) => `<p>${x}</p>`).join('');
+}
 function latestDate() {
   const dates = Object.values(state.an).filter((a) => a && !a.empty).map((a) => a.last.time);
   return dates.length ? dates.sort().at(-1) : null;
@@ -688,6 +705,68 @@ function renderAsOf() {
   const d = latestDate();
   $('asof').textContent = d ? d.replaceAll('-', '/') : '';
 }
+
+// ---------- 買進理由與失效條件 ----------
+async function thesisCtx(id) {
+  const raw = state.data[id] || (await loadStock(id, { lite: !state.watch.includes(id), want: state.detail?.date }));
+  const a = state.an[id] && !state.an[id].empty ? state.an[id] : analyze(patchOne(id, raw));
+  if (!a || a.empty) return null;
+  state.fqAll ||= readPrefix('fq:').catch(() => ({}));
+  return { close: a.last.close, date: a.last.time, daily: a.daily, revenue: raw.revenue || [], quarters: singles(await state.fqAll, id), pe: a.per?.PER || null, today: tstDate() };
+}
+async function renderThesis() {
+  const id = state.cur, box = $('thesisBox');
+  if (!id) { box.innerHTML = ''; return; }
+  const t = (await getTheses())[id];
+  if (state.cur !== id || state.thEdit === id) return;
+  if (!t) { box.innerHTML = '<button type="button" class="link-btn" data-th="edit">＋ 寫下買進理由與失效條件</button>'; return; }
+  let res = [];
+  try { const c = await thesisCtx(id); if (c) res = checkRules(t.rules, c); } catch (e) { /* 資料還沒好就只列條件 */ }
+  if (state.cur !== id || state.thEdit === id) return;
+  const hit = res.filter((r) => r.status === 'hit').length;
+  box.innerHTML = `<div class="th-l"><b>買進理由</b><span>${t.why ? esc(t.why) : '<span class="muted">沒有寫</span>'}</span><button type="button" class="link-btn" data-th="edit">修改</button></div>
+    ${res.length ? `<ul class="th-r">${res.map((r) => `<li class="${r.status}">${r.status === 'hit' ? '已發生：' : r.status === 'na' ? '無法判斷：' : ''}${esc(r.text)}</li>`).join('')}</ul>` : ''}
+    ${hit ? '<p class="th-warn">你設的失效條件發生了，請重新檢討這檔的理由還成不成立。</p>' : ''}`;
+}
+async function editThesis() {
+  const id = state.cur;
+  if (!id) return;
+  state.thEdit = id;
+  const t = (await getTheses())[id] || {};
+  const c = await thesisCtx(id).catch(() => null);
+  const now = c ? Object.fromEntries(checkRules({ rev: 1, gm: -1e9, op: true, ma60: 1, price: 0.01, pe: 1e9 }, c).map((r) => [r.k, r.text.replace(/，高於 0\.01$/, '')])) : {};
+  $('thesisBox').innerHTML = `<form id="thForm" class="th-form">
+    <label class="th-why">為什麼買（或想買）這檔<textarea name="why" rows="2" maxlength="300" placeholder="例如：車用新產品明年放量，毛利率會回到 30% 以上">${esc(t.why || '')}</textarea></label>
+    <p class="small">發生下面哪些事，就代表理由可能不成立？勾選後每天收盤自動檢查，發生時會提醒你。</p>
+    <ul>${TH_RULES.map((r) => { const v = t.rules?.[r.k]; const on = v != null && v !== false;
+    return `<li><label class="check"><input type="checkbox" name="on_${r.k}"${on ? ' checked' : ''}> ${r.label}</label>${r.type === 'date' ? `<input type="date" name="v_${r.k}" value="${on ? esc(v) : ''}" aria-label="${r.label}">` : r.unit ? `<input type="number" name="v_${r.k}" value="${on ? esc(v) : r.def ?? ''}" ${r.min != null ? `min="${r.min}"` : ''} ${r.max != null ? `max="${r.max}"` : ''} step="${r.step || 1}" aria-label="${r.label}"> ${r.unit}` : ''}${now[r.k] ? `<span class="muted small">現在：${esc(now[r.k])}</span>` : ''}</li>`; }).join('')}</ul>
+    <div class="th-btns"><button class="btn" type="submit">儲存</button><button class="btn" type="button" data-th="cancel">取消</button>${t.why || t.rules ? '<button class="btn" type="button" data-th="del">刪除</button>' : ''}<span id="thMsg" class="small" role="status">只存在這台電腦。</span></div></form>`;
+}
+$('thesisBox').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-th]');
+  if (!b) return;
+  if (b.dataset.th === 'edit') return editThesis();
+  if (b.dataset.th === 'del') await saveThesis(state.cur, null);
+  state.thEdit = null;
+  renderThesis();
+});
+$('thesisBox').addEventListener('input', (e) => { // 填了數字就自動勾選
+  const m = e.target.name?.match(/^v_(\w+)$/);
+  if (m && e.target.value) $('thForm').elements['on_' + m[1]].checked = true;
+});
+$('thesisBox').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = state.thEdit, f = e.target.elements, raw = {};
+  for (const r of TH_RULES) if (f['on_' + r.k].checked) raw[r.k] = r.unit || r.type === 'date' ? f['v_' + r.k].value || 'x' : true;
+  const { rules, errors } = cleanRules(raw);
+  if (errors.length) { $('thMsg').textContent = `請確認：${errors.join('、')}`; return; }
+  const old = (await getTheses())[id];
+  const hit = Object.fromEntries(Object.entries(old?.hit || {}).filter(([k]) => rules[k] === old.rules?.[k]));
+  await saveThesis(id, { why: f.why.value.trim(), rules, hit, at: old?.at || Date.now() });
+  state.thEdit = null;
+  renderThesis();
+  renderBrief();
+});
 
 // ---------- 主畫面 ----------
 function renderMain() {
@@ -698,6 +777,8 @@ function renderMain() {
     return;
   }
   const info = state.info[id];
+  if (state.thEdit && state.thEdit !== id) state.thEdit = null;
+  renderThesis();
   $('sName').textContent = nameOf(id);
   $('sWatch').hidden = state.watch.includes(id);
   $('sObs').hidden = state.watch.includes(id) || (state.observe || []).includes(id);
@@ -719,8 +800,6 @@ function renderMain() {
     ['昨收', fmtP(a.prev.close, dg), ''],
     ['振幅', sPct(((a.last.high - a.last.low) / a.prev.close) * 100).replace('+', ''), ''],
     ['成交量 / 昨量（張）', fmtInt(a.last.volume) + ' / ' + fmtInt(a.prev.volume), ''],
-    ['本益比', a.per?.PER ? a.per.PER.toFixed(2) : '–', ''],
-    ['殖利率', a.per?.dividend_yield ? a.per.dividend_yield.toFixed(2) + '%' : '–', ''],
     ['連漲連跌', ps.dir === 0 ? '平盤' : (ps.dir > 0 ? '連漲 ' : '連跌 ') + ps.n + ' 天', tone(ps.dir)],
   ];
   $('stats').innerHTML = stats.map(([k, v, c]) => `<div class="stat"><span class="muted small">${k}</span><b class="${c}">${esc(v)}</b></div>`).join('');
@@ -1537,6 +1616,35 @@ document.querySelector('.settings').addEventListener('toggle', (e) => {
   $('setSecs').innerHTML = SECTIONS.map(({ id, label }) => `<label class="check"><input type="checkbox" data-sec="${id}"${hid.has(id) ? '' : ' checked'}> ${label}</label>`).join('');
 });
 
+// ---------- 備份與還原 ----------
+$('bkOut').addEventListener('click', async () => {
+  $('bkMsg').textContent = '整理中…';
+  try {
+    const b = await makeBackup({ withHoldings: $('bkHold').checked, version: chrome.runtime.getManifest().version });
+    const { blob, ext } = await toBlob(b);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `台股收盤速覽備份-${tstDate()}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    $('bkMsg').textContent = `已下載（${(blob.size / 1e6).toFixed(1)} MB）：${summarize(b)}`;
+  } catch (e) { $('bkMsg').textContent = '備份失敗：' + e.message; }
+});
+$('bkIn').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const b = await fromFile(file);
+    const err = checkBackup(b);
+    if (err) throw new Error(err);
+    if (!confirm(`還原 ${b.at.slice(0, 10)} 的備份？\n${summarize(b)}\n\n自選股會合併，每日紀錄只補這台沒有的；其他設定會換成備份檔裡的。`)) { $('bkMsg').textContent = '沒有還原'; return; }
+    const r = await applyBackup(b);
+    $('bkMsg').textContent = `還原完成，補回 ${r.days} 筆每日紀錄，重新載入中…`;
+    setTimeout(() => location.reload(), 1200);
+  } catch (x) { $('bkMsg').textContent = '還原失敗：' + x.message; }
+});
+
 $('saveSettings').addEventListener('click', async () => {
   await setSettings({ convention: $('setConvention').value, notify: $('setNotify').checked, intraday: $('setIntraday').checked, token: $('setToken').value, hidden: [...$('setSecs').querySelectorAll('input[data-sec]')].filter((x) => !x.checked).map((x) => x.dataset.sec) });
   state.settings = await getSettings();
@@ -1797,7 +1905,7 @@ function ovFull(id) {
     state.pulse?.rs?.[id] ? `RS <span class="${state.pulse.rs[id].rs >= 80 ? 'up' : state.pulse.rs[id].rs <= 20 ? 'down' : ''}">${state.pulse.rs[id].rs}</span>` : null,
     factorTrusted(state.models?.factor) && state.models.factor.scores?.[id] != null ? `多因子 ${state.models.factor.scores[id]}` : null,
     chipFact(id),
-    (() => { const en = entryOf(id); return en?.key === 'go' ? '<b class="up">體檢：可以考慮</b>' : en?.key === 'no' ? '<span class="down">體檢：先別進</span>' : null; })(),
+    (() => { const en = entryOf(id); return ['down', 'bad', 'far'].includes(en?.state) ? `<span class="${en.state === 'far' ? '' : 'down'}">${en.label}</span>` : null; })(),
     holdingOf(id) ? '<b>持有</b>' : null,
   ].filter(Boolean).join(' · ');
   const nextTxt = next ? `${md(next.date)}（${whenText(daysTo(next.date))}）${esc(next.who.self ? next.t : next.who.name + ' ' + next.t)}` : '';
@@ -2059,7 +2167,6 @@ function entryBt(id) {
   }
   return state.ebt[id].v;
 }
-const EV = { go: '可以考慮進場', wait: '先等', no: '先別進' };
 const ST = { ok: ['✓', 'ok'], warn: ['△', 'warn'], bad: ['✗', 'bad'], na: ['–', 'na'] };
 function lotsText(entry, stop, factor) {
   const ps = { capital: 500000, maxLoss: 5000, lotMode: 'lot', discount: 0.6, minFee: 20, ...(state.ps || {}) };
@@ -2087,20 +2194,21 @@ function renderEntry() {
   const p = e.price;
   head.innerHTML = `<div class="row-between"><h3>進場體檢</h3><span class="muted small">規則全部列在下面，不是投資建議；參考 daily_stock_analysis、twstock 四大買賣點、TradingView 進場清單・<a class="stock-link" href="plan.html#${encodeURIComponent(id)}">擬成計畫並追蹤 →</a></span></div>
     ${hold}
-    <div class="entry-verdict ${e.key}"><b>${EV[e.key]}</b><span>${esc(e.why)}${e.how ? '。' + esc(e.how) : ''}</span><small class="muted">${e.ok}／${e.scored} 項理想</small></div>`;
+    <div class="entry-verdict ${e.state}"><b>${e.label}</b><span>${esc(e.why)}</span><small class="muted">${e.ok}／${e.scored} 項理想</small></div>
+    <p class="entry-ev small">${esc(e.ev)}</p>`;
   $('entryChecks').innerHTML = `<h4 class="entry-h">檢查清單</h4><ul class="checks">${e.items.map((x) => `<li class="ck ${ST[x.status][1]}"><span class="ck-i" aria-label="${x.status}">${ST[x.status][0]}</span><span class="ck-l">${x.label}</span><span class="ck-v num">${esc(x.value)}</span><span class="ck-w muted small">${esc(x.why)}</span></li>`).join('')}</ul>`;
   const row = (k, v, sub = '') => `<div class="ep"><span class="ep-k">${k}</span><span class="ep-v num">${v}</span>${sub ? `<span class="ep-s muted small">${sub}</span>` : ''}</div>`;
   const d = (x) => sPct((x / p.close - 1) * 100, 1);
   const entryP = e.key === 'go' ? p.entry : p.ideal || p.close;
   const rr = entryP > p.stop ? (p.target - entryP) / (entryP - p.stop) : null;
-  $('entryPrices').innerHTML = `<h4 class="entry-h">建議價位</h4>
-    ${e.key === 'go' ? row('進場參考', `<b>${fmtP(p.entry, dg)}</b>`, p.breakout ? '今天帶量突破，明天不要追太高' : '支撐附近') : ''}
-    ${p.ideal && e.key !== 'go' ? row('理想買點', `<b>${fmtP(p.ideal, dg)}</b> <small>${d(p.ideal)}</small>`, '回到支撐附近、收盤站穩再買') : ''}
-    ${p.second ? row('次要買點', `${fmtP(p.second, dg)} <small>${d(p.second)}</small>`, '收盤站上壓力 1% 且帶量，確認突破') : ''}
+  $('entryPrices').innerHTML = `<h4 class="entry-h">參考價位 <small class="muted">由支撐壓力算出，不是預測</small></h4>
+    ${e.key === 'go' ? row('現在價位', `<b>${fmtP(p.entry, dg)}</b>`, p.breakout ? '今天帶量突破前 20 日高點' : '在支撐附近') : ''}
+    ${p.ideal && e.key !== 'go' ? row('靠近支撐', `<b>${fmtP(p.ideal, dg)}</b> <small>${d(p.ideal)}</small>`, '回到這裡，停損距離最短') : ''}
+    ${p.second ? row('突破壓力', `${fmtP(p.second, dg)} <small>${d(p.second)}</small>`, '收盤站上壓力 1% 且帶量，確認突破') : ''}
     ${row('停損', `<span class="down">${fmtP(p.stop, dg)}</span> <small>${d(p.stop)}</small>`, '收盤跌破支撐 1% 或半個 ATR')}
     ${row('目標', `<span class="up">${fmtP(p.target, dg)}</span> <small>${d(p.target)}</small>`, p.res ? '上方壓力區或近 60 日高點' : '上方沒有壓力，用 3 倍 ATR 或區間高度估')}
-    ${rr != null ? row('風險報酬', `${rr.toFixed(1)} 倍`, `以${e.key === 'go' ? '進場參考' : p.ideal ? '理想買點' : '今日收盤'}計算`) : ''}
-    ${row('可以買', lotsText(entryP, p.stop, e.factor), '')}
+    ${rr != null ? row('風險報酬', `${rr.toFixed(1)} 倍`, `以${e.key === 'go' ? '現在價位' : p.ideal ? '靠近支撐' : '今日收盤'}計算`) : ''}
+    ${row('部位上限', lotsText(entryP, p.stop, e.factor), '')}
     <p class="entry-plan"><a href="plan.html#${encodeURIComponent(id)}">用這組價位擬隔日計畫 →</a> <span class="muted small">隔日計畫預設就是這組價位</span></p>`;
   const bt = entryBt(id);
   if (!bt || !bt.all.n) { $('entryBt').innerHTML = ''; return; }
@@ -2113,7 +2221,7 @@ function renderEntry() {
     judge = edge >= 1 ? '<b class="up">這套規則的扣成本平均結果較好</b>' : edge <= -1 ? '<b class="down">這套規則扣成本後沒有比較好，參考就好</b>' : '<b>扣成本後與每天進場差不多，參考就好</b>';
   }
   $('entryBt').innerHTML = `<h4 class="entry-h">這套規則在這檔準不準（過去兩年，只用價格條件回測）</h4>
-    <p class="small">說「可以考慮」${g.n} 次${g.n ? `：${bt.hold} 天內先到目標 ${pc(g.target)}、先碰停損 ${pc(g.stop)}；按停損／停利或到期出場，平均淨報酬 <b class="${tone(g.tradeRetNet)}">${sPct(g.tradeRetNet, 1)}</b>。對照每天進場的平均淨報酬 ${sPct(al.tradeRetNet, 1)}` : ''}。${judge}</p>
+    <p class="small">價位符合條件 ${g.n} 次${g.n ? `：${bt.hold} 天內先到目標 ${pc(g.target)}、先碰停損 ${pc(g.stop)}；按停損／停利或到期出場，平均淨報酬 <b class="${tone(g.tradeRetNet)}">${sPct(g.tradeRetNet, 1)}</b>。對照每天進場的平均淨報酬 ${sPct(al.tradeRetNet, 1)}` : ''}。${judge}</p>
     <p class="muted small">淨報酬以一張（1,000 股）估算，已扣你設定的手續費折數、最低手續費及賣出證交稅。籌碼、大盤、相對強度沒有足夠歷史，回測沒有算進去；從現在起每天的體檢結論會記進「成績單」對答案。</p>`;
 }
 
@@ -2831,6 +2939,16 @@ async function buildBriefNow() {
     items.push(...res.todayEvents.map((e) => ({ ...e, href: 'plan.html#' + e.id })));
     state.trackRes = res;
   } catch (e) { /* 追蹤失敗不影響其他項目 */ }
+  try { items.push(...(await evaluateTheses({ getCtx: thesisCtx, nameOf, today })).items); } catch (e) { /* 略過 */ }
+  try {
+    state.fine ||= fineAll(state.clsOv || {});
+    const mine = [...new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])], since = new Date(Date.parse(today) - 3 * 864e5).toISOString().slice(0, 10);
+    for (const r of await loadEventResults()) {
+      if (r.date < since) continue;
+      const im = impactOf(r.key, mine, (x) => state.fine?.[x], r.dir);
+      if (im.length) items.push({ pri: 3, kind: '大事', text: `${r.t}：${r.text}。和你有關：${im.flatMap((g) => g.ids).slice(0, 4).map(nameOf).join('、')}`, href: 'weekly.html' });
+    }
+  } catch (e) { /* 略過 */ }
   const p = state.pulse;
   if (p) {
     items.push(...regimeItems(p.regime, p.regimePrev));
@@ -2857,8 +2975,7 @@ async function buildBriefNow() {
     const ch = chipOf(id);
     if (ch) items.push(...chipBriefItems(id, nameOf(id), ch.signals, { holding: !!holdingOf(id) }));
     const en = entryOf(id);
-    if (en?.key === 'go' && !holdingOf(id)) items.push({ pri: 3, kind: '體檢', id, text: `${nameOf(id)}：體檢可以考慮進場（${en.why}，進場參考 ${fmtP(en.price.entry)}、停損 ${fmtP(en.price.stop)}）` });
-    else if (en?.key === 'no' && holdingOf(id)) items.push({ pri: 2, kind: '體檢', id, text: `${nameOf(id)}：持股體檢轉為「先別進」（${en.why}），檢查停損` });
+    if (en?.state === 'down' && holdingOf(id)) items.push({ pri: 3, kind: '體檢', id, text: `${nameOf(id)}：股價在下彎的季線下方，檢查停損與當初的買進理由` });
     const f = fcOf(id);
     const nextRev = (state.cal[id] || []).find((e) => /營收公布/.test(e.t) && daysTo(e.date) >= 0 && daysTo(e.date) <= 3);
     if (nextRev && f?.rev && f.rev.all.n >= 8 && (f.rev.all.ups / f.rev.all.n >= 0.75 || f.rev.all.ups / f.rev.all.n <= 0.25)) {

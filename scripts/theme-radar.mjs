@@ -7,7 +7,6 @@
 //   chip 籌碼悄悄累積（外資多日小買、千張大戶增加，但股價還沒大漲）
 //   us   美股對照股前一晚大漲
 //   zh   中文新聞量升溫
-//   ptt  PTT 股板討論量升溫（散戶開始注意）
 //   px   股價異動（放量上漲家數），最晚出現，用來確認
 // 並依訊號組合判斷階段：醞釀、發動、過熱、平靜。每天的訊號與題材籃子的漲跌都存檔，之後自動算各訊號事後 5、20 日表現。
 import { THEME_DEFS } from '../lib/themes.js';
@@ -58,31 +57,6 @@ async function newsDays(q, lang, logged) {
   }
   const r = avg(recent.filter((v) => v != null));
   return { day: recent[0], recent: r, base, n7: recent.filter((v) => v != null).reduce((s, v) => s + v, 0), x: r != null && base ? r / base : null, sat: recent.some((v) => v >= 100) };
-}
-
-// ---------- PTT 股板標題 ----------
-async function pttTitles(maxPages = 35) {
-  const out = [];
-  let url = 'https://www.ptt.cc/bbs/Stock/index.html';
-  const stop = daysAgo(8).slice(5).replace('-', '/');
-  for (let i = 0; i < maxPages && url; i++) {
-    const r = await fetch(url, { headers: UA });
-    if (!r.ok) break;
-    const html = await r.text();
-    const body = html.split('<div class="r-list-sep"></div>')[0]; // 置底文章不算
-    const blocks = body.split('<div class="r-ent">').slice(1);
-    let oldest = '99/99';
-    for (const b of blocks) {
-      const t = (b.match(/<a href="[^"]+">([^<]+)<\/a>/) || [])[1];
-      const date = ((b.match(/class="date">\s*([^<]+)</) || [])[1] || '').trim().padStart(5, '0');
-      if (t && date) { out.push({ title: t, date }); if (date < oldest) oldest = date; }
-    }
-    if (oldest < stop) break;
-    const prev = html.match(/href="(\/bbs\/Stock\/index\d+\.html)">&lsaquo;/);
-    url = prev ? 'https://www.ptt.cc' + prev[1] : null;
-    await sleep(800);
-  }
-  return out;
 }
 
 // ---------- 營收（交易所開放資料，每月一次；歷史由 FinMind 補） ----------
@@ -238,12 +212,6 @@ export async function themeRadar({ market, sh, names }) {
       news[d.name][lang] = await newsDays(words.map((w) => (w.includes(' ') ? `"${w}"` : w)).join(' OR '), lang, logged);
     }
   }
-  // PTT
-  let ptt = [];
-  try { ptt = await pttTitles(); } catch (e) { ptt = []; }
-  const pttDay = {};
-  for (const p of ptt) for (const d of THEME_DEFS) if (d.zh.some((k) => p.title.includes(k)) || d.ids.some((id) => names[id] && p.title.includes(names[id]))) (pttDay[d.name] = pttDay[d.name] || {}), (pttDay[d.name][p.date] = (pttDay[d.name][p.date] || 0) + 1);
-  const pttDates = [...new Set(ptt.map((p) => p.date))].sort();
   // 營收
   const revNow = await revenueNow();
   const allIds = [...new Set(THEME_DEFS.flatMap((d) => valid(d.ids)))];
@@ -272,12 +240,6 @@ export async function themeRadar({ market, sh, names }) {
     // 新聞升溫：最近一週則數是前 3 週平均的 1.5 倍以上，且至少 minN 則；前幾週也到 100 則（滿載）時不判斷
     // 新聞升溫：最近 3 天日均是基準的 1.5 倍以上，且 3 天合計至少 minN 則
     const hot = (lang, minN) => { const x = nw?.[lang]; return !!(x && x.x != null && x.x >= 1.5 && x.n7 >= minN && !x.sat); };
-    // PTT：近 3 天日均是更早日均的 2 倍以上、近 3 天至少 3 篇
-    const pd = pttDay[d.name] || {};
-    const p3 = pttDates.slice(-3).reduce((s, k) => s + (pd[k] || 0), 0);
-    const pOld = pttDates.slice(0, -3);
-    const pBase = pOld.length ? pOld.reduce((s, k) => s + (pd[k] || 0), 0) / pOld.length : null;
-    const pttHot = p3 >= 3 && pBase != null && p3 / 3 >= Math.max(0.5, pBase * 2);
     // 營收加速：成分股中加速的比例
     let revAcc = 0, revN = 0, revYoy = [];
     for (const id of ids) {
@@ -309,14 +271,14 @@ export async function themeRadar({ market, sh, names }) {
     for (let i = mvDates.length - 1; i >= 0; i--) { if (ids.some((id) => mvLog[mvDates[i]].includes(id))) streak++; else break; }
     const pxHot = mvToday.length >= 2 || (mvToday.length >= 1 && streak >= 3);
 
-    const sig = { en: hot('en', 6), rev: revHot, chip: chipHot, us: usHot, zh: hot('zh', 9), ptt: pttHot, px: pxHot };
-    const early = (sig.en ? 2 : 0) + (sig.rev ? 2 : 0) + (sig.chip ? 2 : 0) + (sig.us ? 1 : 0) + (sig.zh ? 1 : 0) + (sig.ptt ? 0.5 : 0);
-    const stage = (r20 ?? 0) >= 20 && (sig.ptt || sig.px) ? '過熱' : sig.px || (r5 ?? 0) >= 6 ? '發動' : early >= 2 && (r20 ?? 0) < 10 ? '醞釀' : '平靜';
+    const sig = { en: hot('en', 6), rev: revHot, chip: chipHot, us: usHot, zh: hot('zh', 9), px: pxHot };
+    const early = (sig.en ? 2 : 0) + (sig.rev ? 2 : 0) + (sig.chip ? 2 : 0) + (sig.us ? 1 : 0) + (sig.zh ? 1 : 0);
+    const stage = (r20 ?? 0) >= 20 && sig.px ? '過熱' : sig.px || (r5 ?? 0) >= 6 ? '發動' : early >= 2 && (r20 ?? 0) < 10 ? '醞釀' : '平靜';
     themes.push({
       name: d.name, ids, us: d.us, stage, early, sig,
       r1: r2(r1), r5: r2(r5), r20: r2(r20),
       news: { en: nw?.en ? { n3: nw.en.n7, x: r2(nw.en.x), base: r2(nw.en.base), sat: nw.en.sat } : null, zh: nw?.zh ? { n3: nw.zh.n7, x: r2(nw.zh.x), base: r2(nw.zh.base), sat: nw.zh.sat } : null },
-      ptt: { n3: p3, base: r2(pBase) }, rev: { acc: revAcc, n: revN, yoy: r2(avg(revYoy)) },
+      rev: { acc: revAcc, n: revN, yoy: r2(avg(revYoy)) },
       chip: { buy3, n: ids.length, big: r2(big) }, usm: { r1: r2(usR1), r5: r2(usR5) },
       mv: { today: mvToday, streak },
     });
@@ -331,7 +293,7 @@ export async function themeRadar({ market, sh, names }) {
   const cl = clusters(market);
   for (const c of cl) c.words = await clusterWords(c, names);
 
-  return { date, builtAt: new Date().toISOString(), themes, movers: mv.slice(0, 60), clusters: cl, validation: validate(log), retro: retro(hist), finmindCalls: calls, ptt: { posts: ptt.length, from: pttDates[0], to: pttDates.at(-1) } };
+  return { date, builtAt: new Date().toISOString(), themes, movers: mv.slice(0, 60), clusters: cl, validation: validate(log), retro: retro(hist), finmindCalls: calls };
 }
 
 // ---------- 對答案：各訊號出現後，題材籃子之後 5、20 個交易日的漲跌 ----------
@@ -339,7 +301,7 @@ export function validate(log) {
   const dates = Object.keys(log).sort();
   const cum = (name, i, h) => { let v = 1; for (let k = i + 1; k <= i + h && k < dates.length; k++) v *= 1 + (log[dates[k]]?.[name]?.r1 ?? 0) / 100; return i + h < dates.length ? (v - 1) * 100 : null; };
   const out = {};
-  const keys = ['en', 'rev', 'chip', 'us', 'zh', 'ptt', 'px', 'stage:醞釀', 'stage:發動', 'stage:過熱', 'all'];
+  const keys = ['en', 'rev', 'chip', 'us', 'zh', 'px', 'stage:醞釀', 'stage:發動', 'stage:過熱', 'all'];
   for (const k of keys) out[k] = { n: 0, f5: [], f20: [] };
   dates.forEach((d, i) => {
     for (const [name, x] of Object.entries(log[d] || {})) {
