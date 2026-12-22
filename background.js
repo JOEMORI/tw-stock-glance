@@ -27,7 +27,8 @@ import { newAnnouncements } from './lib/announce.js';
 import { pulseOf, journalItems } from './lib/pulse.js';
 import { THEMES } from './lib/sectors.js';
 import { evaluateAll, getHoldings } from './lib/tracking.js';
-import { evaluateTheses } from './lib/thesis.js';
+import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
+import { checkUpdate } from './lib/update.js';
 import { singles } from './lib/chain.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadUsEarnings } from './lib/macro.js';
@@ -73,6 +74,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     const tradingDay = !closed[today] && ![0, 6].includes(new Date(today + 'T00:00:00Z').getUTCDay());
     if (alarm.name === DAILY && tradingDay) await dailyRefresh();
     if (alarm.name === WEEKLY) await weeklyNotice();
+    if (alarm.name === MARGIN) await noticeUpdate().catch(() => {});
     if (alarm.name === MARGIN && tradingDay) await marginRefresh();
     if (alarm.name === LIVE) {
       if (inSession(Date.now(), closed, 1)) await intradayCheck().catch(() => {});
@@ -156,8 +158,8 @@ async function dailyRefresh() {
       }
       // 只通知在本股歷史上有效或樣本不足的訊號；無效、沒有方向的不通知
       const rel = a.empty ? null : signalReliability(a.daily);
-      const evs = a.empty ? [] : a.events.filter((e) => !weakSignal(rel, e));
-      if (evs.length || al.length) flagged.push({ id, signals: [...al, ...evs].map((s) => s.t), bear: [...al, ...evs].some((s) => s.d < 0 || s.key === 'alert') });
+      const evs = a.empty ? [] : a.events.filter((e) => !weakSignal(rel, e) && e.key !== 'ma20up' && e.key !== 'ma20down'); // 月線穿越實測看不出差別，不通知
+      if (evs.length || al.length) flagged.push({ id, signals: [...al, ...evs].map((s) => s.t), alert: al.length > 0 });
       for (const e of await getRelations(id)) await loadEntity(e).catch(() => {});
     } catch (e) {
       // 單檔失敗不影響其他檔，畫面打開時會再試
@@ -203,19 +205,18 @@ async function dailyRefresh() {
     });
   } catch (e) { /* 追蹤失敗不影響其他通知 */ }
   // 今天要看的三件事：持股、計畫、大盤、強度、題材、自選股訊號放在一起排序
-  let th = { items: [] };
+  // 營收連續衰退、本業轉虧：自選股與持股自動檢查
+  const fund = [];
   try {
-    const fq = await readPrefix('fq:');
-    th = await evaluateTheses({
-      nameOf, today,
-      getCtx: async (id) => {
-        const raw = await loadStock(id, { lite: !ids.includes(id), want: detail?.date });
-        const a = analyze(patchData(raw, detail, id));
-        return a.empty ? null : { close: a.last.close, date: a.last.time, daily: a.daily, revenue: raw.revenue || [], quarters: singles(fq, id), pe: a.per?.PER || null };
-      },
-    });
-  } catch (e) { /* 失效條件檢查失敗不影響其他通知 */ }
-  const items = [...track.events, ...th.items, ...fcItems];
+    const fq = await readPrefix('fq:'), { fundSeen = {} } = await chrome.storage.local.get('fundSeen');
+    const held = new Set((await getHoldings().catch(() => [])).map((h) => h.id));
+    for (const id of new Set([...held, ...ids])) {
+      const raw = await loadStock(id, { lite: !ids.includes(id), want: detail?.date }).catch(() => null);
+      fund.push(...fundItems(id, nameOf(id), markFresh(id, fundSignals({ revenue: raw?.revenue, quarters: singles(fq, id), financial: /金融/.test((stockinfo?.map?.[id]?.industries || []).join()) }, today), fundSeen, today), { holding: held.has(id) }));
+    }
+    await chrome.storage.local.set({ fundSeen: trimSeen(fundSeen, today) });
+  } catch (e) { /* 基本面檢查失敗不影響其他通知 */ }
+  const items = [...track.events, ...fund, ...fcItems];
   // 每晚整理的資料落後太多：放進收盤通知，免得一直看著舊資料
   try { const late = pipelineNotice((await loadUsEarnings())?.updated, lastReadyTime(), closedName); if (late.level) items.push({ pri: 2, kind: '資料', text: `每晚整理的資料已 ${late.behind} 個交易日沒更新，題材與模型是舊的` }); } catch (e) { /* 略過 */ }
   if (pulse) {
@@ -223,10 +224,10 @@ async function dailyRefresh() {
     items.push(...rsItems(ids, pulse.rs, pulse.rsPrev, nameOf));
     items.push(...rotationItems(pulse.rotation));
   }
-  for (const f of flagged) items.push({ pri: f.bear ? 2 : 3, kind: '自選股', id: f.id, text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}` });
+  for (const f of flagged) items.push({ pri: f.alert ? 2 : 3, kind: '自選股', id: f.id, text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}` });
   const brief = buildBrief(items);
   // 計畫與持股是你自己設的，不管通知開關都發；其他只在開啟通知時發
-  const urgent = track.events.length > 0 || th.items.some((x) => x.fresh);
+  const urgent = track.events.some((x) => x.pri <= 3) || fund.some((x) => x.fresh && x.pri === 1);
   if (brief.top.length && (urgent || (notify && brief.top.some((x) => x.pri <= 3)))) {
     chrome.notifications.create('brief-' + Date.now(), {
       type: 'basic',
@@ -336,6 +337,13 @@ async function savePredictions() {
   if (wk) await chrome.storage.local.set({ ['wkPred:' + wk]: preds });
 }
 
+async function noticeUpdate() {
+  const u = await checkUpdate({ current: chrome.runtime.getManifest().version, force: true });
+  const { updNotified } = await chrome.storage.local.get('updNotified');
+  if (!u || updNotified === u.version) return;
+  await chrome.storage.local.set({ updNotified: u.version });
+  chrome.notifications.create('upd-' + u.version, { type: 'basic', iconUrl: 'icons/icon128.png', title: `台股收盤速覽有新版 ${u.version}`, message: `${u.notes.slice(0, 3).join('、')}\n點這裡看怎麼更新` });
+}
 async function weeklyNotice() {
   await loadShareholding({ force: true }).catch(() => {});
   await savePredictions().catch(() => {});

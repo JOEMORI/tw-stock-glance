@@ -180,3 +180,7 @@
 .grp-two { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .grp-tools .seg button:disabled { color: var(--pill); cursor: default; }
 .grp-grid { display: grid; gap: 14px; }
+
+.rm-wrap { max-height: 620px; overflow: auto; }
+.rm-wrap thead th { position: sticky; top: 0; background: var(--card); }
+.rm-wrap + .tr-sub { margin-top: 24px; }

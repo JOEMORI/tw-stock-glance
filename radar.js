@@ -37,6 +37,9 @@ import { lastReadyTime } from './lib/time.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
+import { momentumList, cohorts } from './lib/rev-momentum.js';
+import { readPrefix } from './lib/backfill.js';
+import { ensureRevenue } from './lib/exchange.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -531,6 +534,39 @@ $('grpSort').addEventListener('click', (e) => {
   renderGroups();
 });
 
+// ---------- 營收動能 ----------
+async function renderRevMomentum() {
+  const m = state.healthMkt || state.market;
+  if (!m?.dates || m.dates.length < 21) return;
+  const key = m.dates.at(-1) + ':' + m.dates.length;
+  if (state.rm?.key !== key) {
+    await ensureRevenue().catch(() => {});
+    const rev = await readPrefix('rev:').catch(() => ({}));
+    state.rm = { key, list: momentumList(rev, m), check: cohorts(rev, m) };
+  }
+  const { list, check } = state.rm, sort = state.rmSort || 'min';
+  if (!list.ym) { $('rmBody').innerHTML = '<p class="empty">月營收資料還沒下載完，先打開收盤速覽頁讓它補齊。</p>'; return; }
+  const mine = new Set(state.watch);
+  const rows = list.rows.filter((x) => !$('rmBig').checked || x.value >= 1e8).sort((a, b) => (b[sort] ?? -1e9) - (a[sort] ?? -1e9));
+  const mon = (ym) => `${+ym.slice(5)} 月`, p0 = (v) => `<span class="${tone(v)}">${sPct(v, 0)}</span>`, p1 = (v) => (v == null ? '–' : `<span class="${tone(v)}">${sPct(v, 1)}</span>`);
+  $('rmNote').textContent = `${rows.length} 檔・營收到 ${list.ym.replace('-', '/')}・行情 ${md(m.dates.at(-1))}`;
+  $('rmBody').innerHTML = rows.length ? `<table class="tbl num"><thead><tr><th class="l">股票</th><th class="l">產業</th>${list.months.map((x) => `<th>${mon(x)}年增</th>`).join('')}<th>近 20 日</th><th>近 60 日</th><th>每天成交</th></tr></thead><tbody>${rows.slice(0, 80).map((x) => {
+    const cat = state.fine?.[x.id] || '';
+    return `<tr${mine.has(x.id) ? ' class="self"' : ''}><td class="l">${trLink(x.id, nameOf(x.id))} <span class="muted small">${x.id}</span></td><td class="l">${esc(cat)}${/營建/.test(cat) ? '<span class="muted small">（入帳不規則）</span>' : /金控|銀行|保險|證券|金融/.test(cat) ? '<span class="muted small">（含投資損益）</span>' : ''}</td>${x.yoy.map((v) => `<td>${p0(v)}</td>`).join('')}<td>${p1(x.r20)}</td><td>${p1(x.r60)}</td><td>${(x.value / 1e8).toFixed(1)} 億</td></tr>`;
+  }).join('')}</tbody></table>${rows.length > 80 ? `<p class="muted small">只列前 80 檔。</p>` : ''}` : '<p class="empty">沒有符合的公司。</p>';
+  const ex = (v) => (v == null ? '<span class="muted">還沒到期</span>' : p1(v));
+  $('rmCheck').innerHTML = check.length ? `<div class="tbl-wrap"><table class="tbl num"><thead><tr><th class="l">營收月份</th><th>入選</th><th>起算日</th><th>20 個交易日後比其他股票</th><th>60 個交易日後比其他股票</th></tr></thead><tbody>${check.slice().reverse().map((x) => `<tr><td class="l">${x.ym.replace('-', '/')}</td><td>${x.n} 檔</td><td>${md(x.date)}</td><td>${ex(x.ex20)}</td><td>${ex(x.ex60)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">本機行情還不夠長，補齊後會出現。</p>';
+}
+$('rmSort').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]');
+  if (!b) return;
+  state.rmSort = b.dataset.v;
+  $('rmSort').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  renderRevMomentum();
+});
+$('rmBig').addEventListener('change', renderRevMomentum);
+$('rmBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
+
 // ---------- 策略研究室 ----------
 async function runStrategyLab(ids) {
   if (state.labBusy) return;
@@ -650,6 +686,7 @@ $('pickTabs').addEventListener('click', (e) => {
   if (!b) return;
   $('pickTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
+  if (b.dataset.pk === 'rev') renderRevMomentum();
 });
 const scanS = { filter: null, sort: 'value', models: null, scan: null };
 getModels().then((m) => { scanS.models = m; runScan(); }).catch(() => {});

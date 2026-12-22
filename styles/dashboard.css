@@ -646,28 +646,6 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .stale-bar a { margin-left: 8px; white-space: nowrap; }
 .late { color: var(--ma1); font-weight: 600; }
 
-/* 買進理由與失效條件 */
-.thesis { padding: 8px 20px; margin-bottom: 0; gap: 0; font-size: 14px; align-items: stretch; }
-.thesis > .link-btn { align-self: flex-start; }
-.thesis .link-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.thesis .link-btn:hover { color: var(--ink); }
-.th-l { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.th-r { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 6px 0 0; padding: 0; font-size: 13px; }
-.th-r li { border: 1px solid var(--line); padding: 1px 8px; color: var(--muted); }
-.th-r li.hit { border-color: var(--ma1); color: var(--ma1); font-weight: 600; }
-.th-warn { margin: 6px 0 0; color: var(--ma1); font-weight: 600; }
-.th-form { display: flex; flex-direction: column; gap: 8px; }
-.th-form p { margin: 0; }
-.th-why { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
-.th-why textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); resize: vertical; }
-.th-form ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.th-form li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 34px; }
-.th-form li input[type="number"], .th-form li input[type="date"] { min-height: 32px; width: 110px; padding: 0 8px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; }
-.th-form li input[type="date"] { width: 150px; }
-.th-form li .muted { margin-left: 6px; }
-.th-form .check { display: inline-flex; align-items: center; gap: 6px; }
-.th-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-
 .bk-row { display: flex; gap: 8px; margin: 8px 0 6px; }
 .settings-panel .bk-in { flex-direction: row; align-items: center; display: inline-flex; font-size: 14px; cursor: pointer; position: relative; }
 .settings-panel { max-height: 80vh; overflow-y: auto; }
@@ -682,3 +660,10 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .stock-bar .key-nums .stat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 2px 0; }
 @media (max-width: 700px) { .brief #briefMore summary { position: static; } .brief-head { padding-right: 0; } }
 #main { gap: 12px; }
+
+/* 新版提醒 */
+.upd-bar { border: 1px solid var(--ma2); border-left-width: 5px; background: var(--card); padding: 10px 14px; line-height: 1.7; }
+.upd-bar p { margin: 0; }
+.upd-bar ol { margin: 6px 0; padding-left: 22px; }
+.upd-bar li { margin: 4px 0; }
+.upd-bar .btn { min-height: 32px; }

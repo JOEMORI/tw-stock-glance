@@ -40,7 +40,7 @@
             <input id="setToken" type="text" autocomplete="off" spellcheck="false" placeholder="未填也能使用">
           </label>
           <button id="saveSettings" class="btn" type="button">儲存設定</button>
-          <fieldset class="set-secs"><legend>備份與還原：自選股、設定、買進理由，以及累積的法人籌碼、預測紀錄與週報</legend>
+          <fieldset class="set-secs"><legend>備份與還原：自選股、設定，以及累積的法人籌碼、預測紀錄與週報</legend>
             <label class="check"><input id="bkHold" type="checkbox"> 連同持股與計畫（含股數、成本）</label>
             <div class="bk-row"><button id="bkOut" class="btn" type="button">下載備份</button><label class="btn bk-in">還原<input id="bkIn" type="file" accept=".json,.gz" class="sr"></label></div>
             <p id="bkMsg" class="muted small" role="status">檔案只存在你的電腦，不會上傳。不含 FinMind token。</p>
@@ -58,6 +58,7 @@
   </nav>
 
 
+  <div id="updBar" class="upd-bar" role="status" hidden></div>
   <div id="staleBar" class="stale-bar" role="alert" hidden></div>
   <section class="card brief" id="brief" aria-labelledby="briefH">
     <div class="brief-head">
@@ -124,7 +125,6 @@
         </div>
         <div id="keyNums" class="key-nums num" aria-label="重點數字"></div>
       </div>
-      <div id="thesisBox" class="card thesis" aria-label="買進理由與失效條件"></div>
 
       <section class="card" id="secChart" data-tab="chart">
         <div class="row-between">

@@ -1,11 +1,12 @@
 """多因子排名（在 GitHub Actions 上執行）：參考 Qlib 與 Alphalens 的做法，
 用全市場的價量特徵預測每檔股票「未來 20 個交易日相對全市場的強弱排名」，並用沒看過的期間驗證準不準。
 
-用法：python scripts/model/factor_rank.py <history.json> <輸出 factor.json>
+用法：python scripts/model/factor_rank.py <history.json> <輸出 factor.json> [rev-yoy.json]
 
 - 資料：scripts/history.mjs 回填的全市場日資料（收盤、張數、交易所校正除權息後的當日報酬）。
 - 特徵（每天在全市場內轉成百分位）：5/20/60/120 日報酬、跳過最近一週的 20 日動能、20/60 日波動、
-  波動比、量比、成交值、距 120 日高點、距月線、20 日最大單日漲幅、相對強度。
+  波動比、量比、成交值、距 120 日高點、距月線、20 日最大單日漲幅、相對強度；
+  營收（4.5 起）：最新月年增、近三個月最低的年增、年增比前三個月平均多幾點。次月 13 日起才算已知，避免偷看。
 - 目標：未來 20 個交易日報酬減全市場平均後的百分位。
 - 驗證：最後約 120 個交易日完全不參與訓練（中間空 20 天避免偷看答案），每天算預測與實際排名的相關係數（IC），
   以及預測前 10% 減後 10% 的實際超額報酬；另分成三個時間段，確認 IC 的正向效果至少出現在兩段。這些成績會一起發布，插件依此決定要不要採用分數。
@@ -16,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 HIST, OUT = sys.argv[1], sys.argv[2]
+REV = sys.argv[3] if len(sys.argv) > 3 else None   # { '2026-11': { '2330': 年增% } }
 H = 20            # 預測天數
 VALID = 120       # 驗證期（交易日）
 MIN_DAYS = 300
@@ -47,6 +49,29 @@ def load():
             C[t, k], V[t, k] = x[0], x[1]
             R[t, k] = x[2] if abs(x[2]) < 0.11 else np.nan
     return dates, ids, C, V, R
+
+
+def revenue(dates, ids):
+    """每個交易日當時已公布的營收年增：[最新月, 近三月最低, 最新月減前三月平均]"""
+    out = [np.full((len(dates), len(ids)), np.nan) for _ in range(3)]
+    if not REV:
+        return out
+    with open(REV) as f:
+        raw = json.load(f)
+    M = {k: np.array([np.clip(raw[k][i], -100, 300) if i in raw[k] else np.nan for i in ids], float) for k in raw}
+    back = lambda y, m, n: ((y * 12 + m - 1 - n) // 12, (y * 12 + m - 1 - n) % 12 + 1)
+    for t, d in enumerate(dates):
+        y, m, day = map(int, d.split('-'))
+        ly, lm = back(y, m, 1 if day >= 13 else 2)
+        q = [M.get('%d-%02d' % back(ly, lm, n)) for n in range(4)]
+        if q[0] is None:
+            continue
+        out[0][t] = q[0]
+        if q[1] is not None and q[2] is not None:
+            out[1][t] = np.minimum(np.minimum(q[0], q[1]), q[2])
+            if q[3] is not None:
+                out[2][t] = q[0] - (q[1] + q[2] + q[3]) / 3
+    return out
 
 
 def xs_rank(a):
@@ -100,6 +125,8 @@ def main():
         'r5': r5, 'r20': r20, 'r60': r60, 'r120': r120, 'mom': mom, 'vol20': vol20, 'vol60': vol60, 'vr': vr,
         'volu': volu, 'val20': np.log(val20), 'dhi': dhi, 'dma': dma, 'mx20': mx20, 'rs': rs,
     }
+    if REV:
+        feats.update(zip(('revYoy', 'revMin3', 'revAcc'), revenue(dates, ids)))
     names = list(feats) + (['breadth', 'mkt20'] if MARKET else [])
     ok = (val20 >= MIN_VALUE) & (C >= MIN_PRICE) & traded & ~np.isnan(r120)
     X = {k: xs_rank(np.where(ok, v, np.nan)) for k, v in feats.items()}

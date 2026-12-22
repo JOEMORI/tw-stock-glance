@@ -101,8 +101,8 @@
   </section>
 
   <section class="card" id="secPick">
-    <div class="row-between"><h2 class="sec-title">選股</h2><span id="pickNote" class="muted small">四種找股票的方式放在一起；點股票會開收盤速覽，型態掃描點了會開隔日計畫</span></div>
-    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="strong" aria-pressed="true">強勢股篩選</button><button type="button" data-pk="scan" aria-pressed="false">型態掃描</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button><button type="button" data-pk="movers" aria-pressed="false">今日放量族群</button></div>
+    <div class="row-between"><h2 class="sec-title">選股</h2><span id="pickNote" class="muted small">五種找股票的方式放在一起；點股票會開收盤速覽，型態掃描點了會開隔日計畫</span></div>
+    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="strong" aria-pressed="true">強勢股篩選</button><button type="button" data-pk="rev" aria-pressed="false">營收動能</button><button type="button" data-pk="scan" aria-pressed="false">型態掃描</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button><button type="button" data-pk="movers" aria-pressed="false">今日放量族群</button></div>
     <div data-pk-panel="strong">
       <span id="screenNote" class="muted small"></span>
       <div id="picks" class="pick-grid"></div>
@@ -111,6 +111,18 @@
         <div id="near" class="pick-grid"></div>
       </div>
       <p class="note">篩選結果依條件自動產生，只代表近期走勢符合條件，不代表未來會續漲，也不構成投資建議。</p>
+    </div>
+    <div data-pk-panel="rev" hidden>
+      <p class="muted small ww-sub">近三個月營收年增都超過 20% 的公司。拿來找值得研究的公司，不是買進名單。</p>
+      <div class="grp-tools">
+        <div id="rmSort" class="seg" role="group" aria-label="排序"><button type="button" data-v="min" aria-pressed="true">營收年增</button><button type="button" data-v="r20" aria-pressed="false">近 20 日漲幅</button><button type="button" data-v="value" aria-pressed="false">成交金額</button></div>
+        <label class="grp-two"><input id="rmBig" type="checkbox" checked> 只看每天成交 1 億元以上</label>
+        <span id="rmNote" class="muted small"></span>
+      </div>
+      <div id="rmBody" class="tbl-wrap rm-wrap"><p class="empty">全市場行情下載中，完成後才會出現。</p></div>
+      <h3 class="tr-sub">每月對答案：入選的股票後來怎樣</h3>
+      <div id="rmCheck"></div>
+      <p class="muted small">從次月 13 日（都公布了）之後第一個交易日的收盤算起，和所有同樣有營收資料的股票平均比，沒扣交易成本。全市場 2025 年 2 月以來的驗證：20 個交易日後平均多漲 1.8%，60 個交易日後多漲 5.6%（19 期有 16 期較好）；但 <b>2026 年 5 月以後的 5 期平均是 −1.9%，只有 1 期較好</b>，可能正在失效。</p>
     </div>
     <div data-pk-panel="scan" hidden>
       <div class="row-between"><div id="sortSeg" class="seg" role="group" aria-label="排序"><button type="button" data-v="value" aria-pressed="true">成交值</button><button type="button" data-v="rs" aria-pressed="false">相對強度</button><button type="button" data-v="factor" aria-pressed="false">多因子</button><button type="button" data-v="strength" aria-pressed="false">強度對照</button></div><span id="scanNote" class="muted small"></span></div>

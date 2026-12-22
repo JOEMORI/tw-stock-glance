@@ -45,7 +45,8 @@ import { SECTIONS, loadLayout, initCollapsible, applyHidden } from './lib/layout
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { loadGroups, groupOf, groupHTML } from './lib/groups.js';
-import { RULES as TH_RULES, getTheses, saveThesis, cleanRules, checkRules, evaluateTheses } from './lib/thesis.js';
+import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
+import { checkUpdate, ZIP_URL } from './lib/update.js';
 import { makeBackup, applyBackup, checkBackup, summarize, toBlob, fromFile } from './lib/backup.js';
 import { loadEventResults, impactOf } from './lib/event-results.js';
 
@@ -697,6 +698,18 @@ async function renderStale() {
   $('staleBar').hidden = !list.length;
   $('staleBar').innerHTML = list.map((x) => `<p>${x}</p>`).join('');
 }
+// 有新版：只提醒與給下載連結，不自動更新
+async function renderUpdate(force = false) {
+  const cur = chrome.runtime.getManifest().version;
+  const u = await checkUpdate({ current: cur, force }).catch(() => null);
+  const bar = $('updBar');
+  bar.hidden = !u;
+  if (!u) return;
+  bar.innerHTML = `<p><b>有新版 ${esc(u.version)}</b>（你現在用 ${esc(cur)}）${u.notes.length ? `：${u.notes.slice(0, 3).map(esc).join('、')}` : ''}</p>
+    <ol><li><a href="${ZIP_URL}">下載新版壓縮檔</a></li><li>解壓縮，把裡面全部的檔案複製到原本的插件資料夾，選「取代」</li><li><button id="updGo" class="btn" type="button">都複製好了，重新載入插件</button></li></ol>
+    <p class="muted small">自選股、持股與累積的資料都會保留。重新載入後這一頁會關閉，再點一次工具列圖示就好。</p>`;
+  $('updGo').addEventListener('click', () => chrome.runtime.reload());
+}
 function latestDate() {
   const dates = Object.values(state.an).filter((a) => a && !a.empty).map((a) => a.last.time);
   return dates.length ? dates.sort().at(-1) : null;
@@ -705,68 +718,6 @@ function renderAsOf() {
   const d = latestDate();
   $('asof').textContent = d ? d.replaceAll('-', '/') : '';
 }
-
-// ---------- 買進理由與失效條件 ----------
-async function thesisCtx(id) {
-  const raw = state.data[id] || (await loadStock(id, { lite: !state.watch.includes(id), want: state.detail?.date }));
-  const a = state.an[id] && !state.an[id].empty ? state.an[id] : analyze(patchOne(id, raw));
-  if (!a || a.empty) return null;
-  state.fqAll ||= readPrefix('fq:').catch(() => ({}));
-  return { close: a.last.close, date: a.last.time, daily: a.daily, revenue: raw.revenue || [], quarters: singles(await state.fqAll, id), pe: a.per?.PER || null, today: tstDate() };
-}
-async function renderThesis() {
-  const id = state.cur, box = $('thesisBox');
-  if (!id) { box.innerHTML = ''; return; }
-  const t = (await getTheses())[id];
-  if (state.cur !== id || state.thEdit === id) return;
-  if (!t) { box.innerHTML = '<button type="button" class="link-btn" data-th="edit">＋ 寫下買進理由與失效條件</button>'; return; }
-  let res = [];
-  try { const c = await thesisCtx(id); if (c) res = checkRules(t.rules, c); } catch (e) { /* 資料還沒好就只列條件 */ }
-  if (state.cur !== id || state.thEdit === id) return;
-  const hit = res.filter((r) => r.status === 'hit').length;
-  box.innerHTML = `<div class="th-l"><b>買進理由</b><span>${t.why ? esc(t.why) : '<span class="muted">沒有寫</span>'}</span><button type="button" class="link-btn" data-th="edit">修改</button></div>
-    ${res.length ? `<ul class="th-r">${res.map((r) => `<li class="${r.status}">${r.status === 'hit' ? '已發生：' : r.status === 'na' ? '無法判斷：' : ''}${esc(r.text)}</li>`).join('')}</ul>` : ''}
-    ${hit ? '<p class="th-warn">你設的失效條件發生了，請重新檢討這檔的理由還成不成立。</p>' : ''}`;
-}
-async function editThesis() {
-  const id = state.cur;
-  if (!id) return;
-  state.thEdit = id;
-  const t = (await getTheses())[id] || {};
-  const c = await thesisCtx(id).catch(() => null);
-  const now = c ? Object.fromEntries(checkRules({ rev: 1, gm: -1e9, op: true, ma60: 1, price: 0.01, pe: 1e9 }, c).map((r) => [r.k, r.text.replace(/，高於 0\.01$/, '')])) : {};
-  $('thesisBox').innerHTML = `<form id="thForm" class="th-form">
-    <label class="th-why">為什麼買（或想買）這檔<textarea name="why" rows="2" maxlength="300" placeholder="例如：車用新產品明年放量，毛利率會回到 30% 以上">${esc(t.why || '')}</textarea></label>
-    <p class="small">發生下面哪些事，就代表理由可能不成立？勾選後每天收盤自動檢查，發生時會提醒你。</p>
-    <ul>${TH_RULES.map((r) => { const v = t.rules?.[r.k]; const on = v != null && v !== false;
-    return `<li><label class="check"><input type="checkbox" name="on_${r.k}"${on ? ' checked' : ''}> ${r.label}</label>${r.type === 'date' ? `<input type="date" name="v_${r.k}" value="${on ? esc(v) : ''}" aria-label="${r.label}">` : r.unit ? `<input type="number" name="v_${r.k}" value="${on ? esc(v) : r.def ?? ''}" ${r.min != null ? `min="${r.min}"` : ''} ${r.max != null ? `max="${r.max}"` : ''} step="${r.step || 1}" aria-label="${r.label}"> ${r.unit}` : ''}${now[r.k] ? `<span class="muted small">現在：${esc(now[r.k])}</span>` : ''}</li>`; }).join('')}</ul>
-    <div class="th-btns"><button class="btn" type="submit">儲存</button><button class="btn" type="button" data-th="cancel">取消</button>${t.why || t.rules ? '<button class="btn" type="button" data-th="del">刪除</button>' : ''}<span id="thMsg" class="small" role="status">只存在這台電腦。</span></div></form>`;
-}
-$('thesisBox').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-th]');
-  if (!b) return;
-  if (b.dataset.th === 'edit') return editThesis();
-  if (b.dataset.th === 'del') await saveThesis(state.cur, null);
-  state.thEdit = null;
-  renderThesis();
-});
-$('thesisBox').addEventListener('input', (e) => { // 填了數字就自動勾選
-  const m = e.target.name?.match(/^v_(\w+)$/);
-  if (m && e.target.value) $('thForm').elements['on_' + m[1]].checked = true;
-});
-$('thesisBox').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = state.thEdit, f = e.target.elements, raw = {};
-  for (const r of TH_RULES) if (f['on_' + r.k].checked) raw[r.k] = r.unit || r.type === 'date' ? f['v_' + r.k].value || 'x' : true;
-  const { rules, errors } = cleanRules(raw);
-  if (errors.length) { $('thMsg').textContent = `請確認：${errors.join('、')}`; return; }
-  const old = (await getTheses())[id];
-  const hit = Object.fromEntries(Object.entries(old?.hit || {}).filter(([k]) => rules[k] === old.rules?.[k]));
-  await saveThesis(id, { why: f.why.value.trim(), rules, hit, at: old?.at || Date.now() });
-  state.thEdit = null;
-  renderThesis();
-  renderBrief();
-});
 
 // ---------- 主畫面 ----------
 function renderMain() {
@@ -777,8 +728,6 @@ function renderMain() {
     return;
   }
   const info = state.info[id];
-  if (state.thEdit && state.thEdit !== id) state.thEdit = null;
-  renderThesis();
   $('sName').textContent = nameOf(id);
   $('sWatch').hidden = state.watch.includes(id);
   $('sObs').hidden = state.watch.includes(id) || (state.observe || []).includes(id);
@@ -1906,6 +1855,7 @@ function ovFull(id) {
     factorTrusted(state.models?.factor) && state.models.factor.scores?.[id] != null ? `多因子 ${state.models.factor.scores[id]}` : null,
     chipFact(id),
     (() => { const en = entryOf(id); return ['down', 'bad', 'far'].includes(en?.state) ? `<span class="${en.state === 'far' ? '' : 'down'}">${en.label}</span>` : null; })(),
+    ...(state.fundSig?.[id] || []).map((x) => `<span class="down" title="${esc(x.ev)}">${x.short}</span>`),
     holdingOf(id) ? '<b>持有</b>' : null,
   ].filter(Boolean).join(' · ');
   const nextTxt = next ? `${md(next.date)}（${whenText(daysTo(next.date))}）${esc(next.who.self ? next.t : next.who.name + ' ' + next.t)}` : '';
@@ -2014,6 +1964,7 @@ function attention(id) {
   const why = [];
   let sc = 0;
   for (const e of usefulEvents(id)) {
+    if (e.key === 'ma20up' || e.key === 'ma20down') continue; // 全市場實測：之後 20 天和其他股票沒有差別
     if (e.key === 'alert') { sc += 3; why.push(e.t); }
     else if (e.d < 0 && SIGNAL_DIR[e.key]) { sc += 3; why.push(e.t); }
     else if (e.d > 0 && SIGNAL_DIR[e.key]) { sc += 1.5; why.push(e.t); }
@@ -2895,6 +2846,7 @@ async function init() {
   collectConferences().then((c) => { state.confs = c; }).catch(() => {});
   collectAnnouncements().then((x) => { state.anns = x; renderAnns(); renderHighlights(); renderWatch(); radarBadge(); }).catch(() => {});
   await initHolidays();
+  renderUpdate();
   // 全市場行情（交易所）和個股股價（Yahoo）是不同來源，同時下載
   const mk = loadMarket();
   // 從別處點進來、不在自選股的股票（在新分頁開啟時）先載入，不必等自選股全部更新完
@@ -2939,7 +2891,19 @@ async function buildBriefNow() {
     items.push(...res.todayEvents.map((e) => ({ ...e, href: 'plan.html#' + e.id })));
     state.trackRes = res;
   } catch (e) { /* 追蹤失敗不影響其他項目 */ }
-  try { items.push(...(await evaluateTheses({ getCtx: thesisCtx, nameOf, today })).items); } catch (e) { /* 略過 */ }
+  // 營收連續衰退、本業轉虧：自選股與持股自動檢查
+  try {
+    const { fundSeen = {} } = await chrome.storage.local.get('fundSeen');
+    const fq = await readPrefix('fq:');
+    state.fundSig = {};
+    for (const id of new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])) {
+      const raw = state.data[id] || (await loadStock(id, { lite: true }).catch(() => null));
+      const sg = markFresh(id, fundSignals({ revenue: raw?.revenue, quarters: singles(fq, id), financial: /金融/.test((state.info[id]?.industries || []).join()) }, today), fundSeen, today);
+      if (sg.length) state.fundSig[id] = sg;
+      items.push(...fundItems(id, nameOf(id), sg, { holding: !!holdingOf(id) }));
+    }
+    await chrome.storage.local.set({ fundSeen: trimSeen(fundSeen, today) });
+  } catch (e) { /* 略過 */ }
   try {
     state.fine ||= fineAll(state.clsOv || {});
     const mine = [...new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])], since = new Date(Date.parse(today) - 3 * 864e5).toISOString().slice(0, 10);
@@ -2970,12 +2934,12 @@ async function buildBriefNow() {
     const a = state.an[id];
     if (!a || a.empty) continue;
     const att = attention(id);
-    if (att.level !== 'gray' && att.why.length) items.push({ pri: att.level === 'red' ? 2 : 3, kind: '自選股', id, text: `${nameOf(id)}：${att.why.slice(0, 2).join('、')}` });
+    if (att.level !== 'gray' && att.why.length) items.push({ pri: usefulEvents(id).some((e) => e.key === 'alert') ? 2 : 3, kind: '自選股', id, text: `${nameOf(id)}：${att.why.slice(0, 2).join('、')}` });
     items.push(...forecastItems(id, nameOf(id), fcOf(id), state.pev));
     const ch = chipOf(id);
     if (ch) items.push(...chipBriefItems(id, nameOf(id), ch.signals, { holding: !!holdingOf(id) }));
     const en = entryOf(id);
-    if (en?.state === 'down' && holdingOf(id)) items.push({ pri: 3, kind: '體檢', id, text: `${nameOf(id)}：股價在下彎的季線下方，檢查停損與當初的買進理由` });
+    if (en?.state === 'down' && holdingOf(id)) items.push({ pri: 3, kind: '體檢', id, text: `${nameOf(id)}：股價在下彎的季線下方，檢查停損` });
     const f = fcOf(id);
     const nextRev = (state.cal[id] || []).find((e) => /營收公布/.test(e.t) && daysTo(e.date) >= 0 && daysTo(e.date) <= 3);
     if (nextRev && f?.rev && f.rev.all.n >= 8 && (f.rev.all.ups / f.rev.all.n >= 0.75 || f.rev.all.ups / f.rev.all.n <= 0.25)) {
