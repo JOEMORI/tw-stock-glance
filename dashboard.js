@@ -674,14 +674,14 @@ const backPct = (a, n) => { const d = a?.daily, L = d?.length || 0; return L > n
 
 function renderStats(a) {
   const dg = priceDigits(a.last.close);
-  const ps = a.priceStreak, r60 = backPct(a, 60), e60 = etfChange(state.etf, 60, a.last.time);
+  const ps = a.priceStreak, r60 = backPct(a, 60), e60 = etfChange(state.etf, a.daily?.at(-61)?.time, a.last.time);
   const stats = [
     ['資料日期', a.last.time.replaceAll('-', '/'), ''],
     ['昨收', fmtP(a.prev.close, dg), ''],
     ['振幅', sPct(((a.last.high - a.last.low) / a.prev.close) * 100).replace('+', ''), ''],
     ['成交量 / 昨量（張）', fmtInt(a.last.volume) + ' / ' + fmtInt(a.prev.volume), ''],
     ['連漲連跌', ps.dir === 0 ? '平盤' : (ps.dir > 0 ? '連漲 ' : '連跌 ') + ps.n + ' 天', tone(ps.dir)],
-    ...(e60 == null || r60 == null ? [] : [['近 60 日（0050）', `${sPct(r60, 1)}（${sPct(e60, 1)}）`, tone(r60)]]),
+    ...(r60 == null ? [] : e60 == null ? [['近 60 日', sPct(r60, 1), tone(r60)]] : [['近 60 日（0050）', `${sPct(r60, 1)}（${sPct(e60, 1)}）`, tone(r60)]]),
   ];
   $('stats').innerHTML = stats.map(([k, v, c]) => `<div class="stat"><span class="muted small">${k}</span><b class="${c}">${esc(v)}</b></div>`).join('');
 }
@@ -2897,7 +2897,7 @@ function packOf(id) {
   const ma = (n) => { const x = sma(a.daily, n).at(-1)?.value; return x ? (c / x - 1) * 100 : null; }, sh = state.sh ? holdingSeries(state.sh, id) : [], rs = state.pulse?.rs?.[id]?.rs ?? null;
   return {
     id, name: nameOf(id), date: a.last.time, industry: [...(state.info[id]?.industries || []), clsOf(id).cat].filter((x, i, l) => x && l.indexOf(x) === i).join('、'),
-    close: fmtP(c, dg), pct: a.pct, r5: backPct(a, 5), r20: backPct(a, 20), r60: backPct(a, 60), etf60: etfChange(state.etf, 60, a.last.time), rs, bias20: ma(20), bias60: ma(60), sup: P(a.levels?.sup?.price), res: P(a.levels?.res?.price),
+    close: fmtP(c, dg), pct: a.pct, r5: backPct(a, 5), r20: backPct(a, 20), r60: backPct(a, 60), etf60: etfChange(state.etf, a.daily?.at(-61)?.time, a.last.time), rs, bias20: ma(20), bias60: ma(60), sup: P(a.levels?.sup?.price), res: P(a.levels?.res?.price),
     odds: o, cell: o && cellText(o.cell), revenue: a.revenue || [], quarters: Array.isArray(q) ? q : [],
     val: v && { per: a.per?.PER, pbr: v.pbr, yld: a.per?.dividend_yield, eps4: v.eps4, roe: v.roe, perRank: a.valuation?.per && !a.valuation.per.loss ? a.valuation.per.pct : null },
     cond: cd && { score: cd.score, revMin3: cd.parts.revMin3.v, opChg: cd.parts.opChg.v, gmChg: cd.parts.gmChg.v },

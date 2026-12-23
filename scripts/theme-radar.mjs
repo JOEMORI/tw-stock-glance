@@ -13,6 +13,7 @@ import { THEME_DEFS } from '../lib/themes.js';
 import { adjSeries, metrics } from '../lib/sectors.js';
 import { fetchDataset } from '../lib/api.js';
 import { yahooChart, yahooSymbol } from '../lib/yahoo.js';
+import { fillGaps } from '../lib/gaps.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const UA = { 'User-Agent': 'Mozilla/5.0 (tw-stock-glance personal research)' };
@@ -113,7 +114,7 @@ async function usMoves(tickers) {
   const out = {};
   for (const t of tickers) {
     try {
-      const rows = (await yahooChart(t, { range: '1mo', events: false })).rows.map((r) => ({ date: r[0], Close: r[4] }));
+      const rows = (await fillGaps(await yahooChart(t, { range: '1mo', events: false }), { kind: 'us', id: t, symbol: t })).rows.map((r) => ({ date: r[0], Close: r[4] }));
       if (rows.length >= 2) out[t] = { date: rows.at(-1).date, r1: (rows.at(-1).Close / rows.at(-2).Close - 1) * 100, r5: rows.length >= 6 ? (rows.at(-1).Close / rows.at(-6).Close - 1) * 100 : null };
     } catch (e) { /* 這檔略過 */ }
   }

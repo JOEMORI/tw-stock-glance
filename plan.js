@@ -131,7 +131,7 @@ async function loadTrackNow() {
 
 // 每檔持股和 0050 比、以及勝算（lib/lab-data.js）。行情到了才算，先畫出其他欄位
 const cmpCells = (id) => {
-  const a = stockChange(S.market, id, 60), b = etfChange(S.etf, 60, S.market?.dates?.at(-1)), o = S.odds?.[id], p = (x) => `${Math.round(x * 100)}%`;
+  const a = stockChange(S.market, id, 60), b = etfChange(S.etf, S.market?.dates?.at(-61), S.market?.dates?.at(-1)), o = S.odds?.[id], p = (x) => `${Math.round(x * 100)}%`;
   return `<td>${a == null ? '–' : `<span class="${tone(a)}">${sPct(a, 1)}</span>${b == null ? '' : `<span class="muted">（${sPct(b, 1)}）</span>`}`}</td><td>${o ? `<span class="up">${p(o.up)}</span>／<span class="down">${p(o.dn)}</span>` : '–'}</td>`;
 };
 async function loadCompare() {

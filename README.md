@@ -22,7 +22,7 @@
 - 盈餘品質：FinMind 的現金流量表、資產負債表、綜合損益表，不用金鑰，打開「基本面與估價」時才查目前這一檔，每季一次。
 - 集團股名單：證交所、櫃買中心的「持股逾 10% 大股東」與「董監事持股」，內建在 data/groups.json，每季用 `python3 scripts/build_groups.py` 更新一次。
 - 產業鏈分類：櫃買中心「產業價值鏈資訊平台」，內建在 data/chains.json（47 個產業、451 個環節），每季用 `python3 scripts/build_chains.py` 更新一次。
-- 股價與除息：Yahoo 財經，一檔一次請求就有兩年日 K。
+- 股價與除息：Yahoo 財經，一檔一次請求就有兩年日 K。Yahoo 偶爾缺某幾天的收盤價，台股用證交所、櫃買中心的每月成交資訊補，美股用 Yahoo 的小時線補（lib/gaps.js）。
 - 三大法人、融資融券、本益比、殖利率、借券賣出、外資持股：證交所與櫃買中心每天公布的「全市場一個檔」。插件每天各抓一次存在本機，所以不管自選股有幾檔，查詢次數都一樣。第一次安裝會往回補約一個月（約 4 分鐘，右上角顯示進度）。
 - 月營收、季財報、股票清單、停券預告：交易所開放資料（最新一個月、最新一季）。
 - 公司細分類（2.7 起）：上市櫃約 2,000 家的主要經營業務與櫃買中心產業鏈位置，預先整理在 data/companies.json，每季用 `python3 scripts/build_companies.py <工作資料夾> data/companies.json` 更新（約一小時）。
@@ -100,6 +100,7 @@
 `node tests/nextday.test.mjs`：隔日計畫與時光機的離線測試，含用櫃買中心 2026-11-10 全部上櫃股票驗證漲跌停計算。
 `node tests/plan-ui.test.mjs`：價位表與計畫只能有一組買點、停損、目標。
 `node tests/imports.test.mjs`：每個匯入的名稱與頁面元素都存在，少一個整頁就打不開。
+`node tests/yahoo-gaps.test.mjs`：Yahoo 日 K 缺某幾天時的補法。
 `node tests/lab.test.mjs`：選股台與勝算的快照、報酬、成本、判定，以及附在插件裡的七年資料檔。
 `node tests/self-update.test.mjs`：一鍵更新的解壓縮、核對、寫檔順序。
 `node tests/easy.test.mjs`、`ai-pack`：大字版的句子與唸法、整理給 AI 的文字（不能帶到持股）。

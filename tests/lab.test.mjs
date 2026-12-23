@@ -50,6 +50,9 @@ test('接上新的月份：上個月結算、這個月開始；漲停買不到�
   assert.ok(out.length >= 5); assert.ok(out.slice(0, -1).every((x) => x.g && x.b && x.x)); assert.ok(!out.at(-1).g); assert.deepEqual(out.at(-1).lu, [1]);
   assert.equal(extend(out, m, etf, () => assert.fail('已經有的月份不重算')).length, out.length);
   const now = openMonth(out, m, etf, { rs: 't10' }); assert.deepEqual(now.ids, ['1101']); assert.ok(now.p > 0 && now.e50 === 0);
+  assert.equal(openMonth(out, m, etf.slice(0, -1), { rs: 't10' }).e50, null); // 0050 還沒有最新一天：不顯示，不拿前一天比
+  const cut = out.at(-2).x, hole = extend([], m, etf.filter((r) => r[0] !== cut), (k) => ({ d: m.dates[k], id: [1101, 1102], rs: [90, 10], w: [0, 0] }));
+  assert.equal(hole.length, out.length - 1); assert.ok(!hole.at(-1).g, '結算那天缺 0050，先不結，等補到再算');
 });
 // 每個月 A 漲 a‰、B 漲 b‰、0050 漲 c‰
 const months = (n, a, b, c) => Array.from({ length: n }, (_, k) => { const y = 2020 + Math.floor(k / 12), mo = String((k % 12) + 1).padStart(2, '0'), d = `${y}-${mo}-13`; const g = (r) => Array.from({ length: SEG }, (_, s) => (s ? 0 : r + (k % 2 ? 1 : -1))); return { d, e: d, x: d, id: [1101, 1102], rs: [95, 5], w: [0, 0], g: g(0).map((x, s) => (s ? [0, 0] : [a + x, b + x])), b: g(c) }; });
@@ -70,7 +73,8 @@ test('勝算：分格、樣本少的往平均靠', () => {
 });
 test('0050 含息還原與區間報酬', () => {
   const rows = [['2026-01-05', 0, 0, 0, 100], ['2026-01-06', 0, 0, 0, 98], ['2026-01-07', 0, 0, 0, 98]], t = totalReturn(rows, [{ date: '2026-01-06', cash: 2 }]);
-  near(t[0][1], 98); near(etfChange(t, 2), 0); near(etfChange(t, 1, '2026-01-06'), 0); assert.equal(etfChange(t, 5), null);
+  near(t[0][1], 98); near(etfChange(t, '2026-01-05', '2026-01-07'), 0); near(etfChange([['2026-01-05', 100], ['2026-01-07', 90]], '2026-01-05', '2026-01-07'), -10);
+  assert.equal(etfChange(t, '2026-01-05', '2026-01-08'), null); assert.equal(etfChange(t, '2026-01-02', '2026-01-07'), null); assert.equal(etfChange([], undefined, undefined), null); // 缺那一天就不算，不拿前一天代替
   near(stockChange(market('2026-01-05', 61, { 1101: 0.01 }), '1101', 60), (1.01 ** 60 - 1) * 100, 1e-6); assert.equal(stockChange(null, '1101', 60), null);
 });
 test('附在插件裡的七年資料：欄位完整，畫面上寫的結論和資料一致', () => {
