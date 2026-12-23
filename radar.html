@@ -30,7 +30,7 @@
   </nav>
 
   <nav id="mkTabs" class="jump-links tabs mk-tabs" role="tablist" aria-label="市場分頁">
-    <button type="button" role="tab" data-mk="market" aria-selected="true">大盤與異常</button><button type="button" role="tab" data-mk="theme" aria-selected="false">題材與產業</button><button type="button" role="tab" data-mk="pick" aria-selected="false">選股</button><button type="button" role="tab" data-mk="news" aria-selected="false">公告</button>
+    <button type="button" role="tab" data-mk="market" aria-selected="true">大盤與異常</button><button type="button" role="tab" data-mk="event" aria-selected="false">大事拆解</button><button type="button" role="tab" data-mk="theme" aria-selected="false">題材與產業</button><button type="button" role="tab" data-mk="pick" aria-selected="false">選股</button><button type="button" role="tab" data-mk="news" aria-selected="false">公告</button>
   </nav>
 
   <section class="card" id="marketHealth" data-mk-panel="market">
@@ -44,6 +44,21 @@
     <p class="muted small">全市場和平常不一樣的股票。每一種都附上過去出現後的實際表現，沒有明顯影響的也照實寫。這是提醒去看，不是買賣訊號。</p>
     <div id="anoBody"><p class="empty">全市場行情下載完成後計算。</p></div>
   </section>
+
+  <div data-mk-panel="event" hidden>
+    <section class="card" id="secEvent">
+      <div class="row-between"><h2 class="sec-title">最近的大事</h2><div class="ev-tools"><span id="evNote" class="muted small"></span><button id="evScan" class="btn" type="button">現在抓新聞</button></div></div>
+      <p class="muted small">自動抓新聞標題，遇到常見的大事就套用事先寫好的推論。它看不懂細節，例如法案簽了沒、範圍多大，請先點原文確認。</p>
+      <p id="evWarn" class="small"></p>
+      <div id="evBody"><p class="empty">載入中</p></div>
+    </section>
+    <section class="card" id="secEvTpl">
+      <h2 class="sec-title">每種大事的推論，過去準不準</h2>
+      <p id="evTplNote" class="muted small"></p>
+      <div class="tbl-wrap"><table class="tbl num ev-tpl"><thead><tr><th class="l">大事</th><th>當下對</th><th>20 天後對</th><th>受傷組</th><th>受惠組</th><th>兩組相差</th><th class="l">結論</th></tr></thead><tbody id="evTpl"></tbody></table></div>
+      <div id="evOne"></div>
+    </section>
+  </div>
 
   <section class="card tr" id="trCard" data-mk-panel="theme" hidden>
     <div class="row-between"><h2 class="sec-title">題材中心</h2><span id="trNote" class="muted small"></span></div>

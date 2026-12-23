@@ -36,6 +36,9 @@ import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
 import { momentumList, cohorts } from './lib/rev-momentum.js';
 import { readPrefix } from './lib/backfill.js';
 import { ensureRevenue } from './lib/exchange.js';
+import { EVENTS } from './lib/event-templates.js';
+import { groupIds, measure } from './lib/event-track.js';
+import { scanEvents, loadEventHistory, getEventLog, activeEvents, record, settle } from './lib/event-scan.js';
 
 const state = { info: {}, watch: [], observe: [], kws: [], market: null, items: [], days: 1, cat: 'sell', early: {} };
 const nameOf = (id) => state.info[id]?.name || id;
@@ -540,6 +543,82 @@ $('rmSort').addEventListener('click', (e) => {
 $('rmBig').addEventListener('change', renderRevMomentum);
 $('rmBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
 
+// ---------- 大事拆解 ----------
+const EV_LABEL = { good: '對的比較多，可能是運氣', few: '次數太少', bad: '沒用' };
+const evPct = (v) => (v == null ? '<span class="muted">–</span>' : `<span class="${tone(v)}">${sPct(v, 1)}</span>`);
+async function renderEvents({ scan = true, force = false } = {}) {
+  state.evHist ||= await loadEventHistory();
+  state.evLog = await getEventLog();
+  await settle(state.evLog, evMeasure);
+  paintEvents();
+  paintEvTpl();
+  if (!scan) return;
+  $('evScan').disabled = true;
+  try {
+    const r = await scanEvents({ force, onStep: (i, n) => { $('evNote').textContent = `抓新聞中 ${i}／${n}`; } });
+    state.evLog = r.log;
+    const t = new Date(r.at);
+    $('evNote').textContent = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 更新${r.failed ? `，有 ${r.failed} 種大事這次沒抓到，半小時後再試` : ''}`;
+  } catch (e) { $('evNote').textContent = '這次抓不到新聞，晚點會再試'; }
+  $('evScan').disabled = false;
+  paintEvents();
+}
+function evMeasure(ev, date) {
+  const m = state.healthMkt || state.market;
+  if (!m?.dates || m.dates.length < 25 || !state.fine) return null;
+  return measure(m, date, groupIds(ev.hurt, state.fine), groupIds(ev.help, state.fine));
+}
+const evHas = (side) => side.cats.length || side.ids?.length;
+const evSide = (k, side, r, mine) => {
+  const list = r?.members?.[k] || [], own = list.filter((x) => mine.has(x.id));
+  const show = [...own, ...list.filter((x) => !mine.has(x.id))].slice(0, 10), moved = r && r.now;
+  return `<div class="ev-side"><h4>${k === 'hurt' ? '誰直接受傷' : '誰間接受惠'}</h4><p>${esc(side.why)}</p>${evHas(side) ? `${moved?.[k] == null ? '' : `<p class="small">${r.n[k]} 檔平均比全市場 <b>${evPct(moved[k])}</b>（消息前一天到 ${md(r.last)}）</p>`}
+    <ul class="ev-stocks">${show.map((x) => `<li>${trLink(x.id, nameOf(x.id))}${mine.has(x.id) ? '<span class="muted small">（自選）</span>' : ''}${moved ? ` <span class="num ${tone(x.r)}">${sPct(x.r, 1)}</span>` : ''}</li>`).join('')}</ul>${list.length > show.length ? `<p class="muted small">另有 ${list.length - show.length} 檔。先列自選股，再列成交金額大的。</p>` : ''}` : ''}</div>`;
+};
+const evScore = (r) => {
+  if (!r) return '<p class="muted small">行情資料不夠，補齊後才能算。</p>';
+  if (!r.start) return '<p class="muted small">從下一個交易日的收盤開始算，5 天和 20 天後看結果。</p>';
+  const one = (h) => { const x = r['d' + h]; return x ? `${h} 天後：受傷組 ${evPct(x.hurt)}、受惠組 ${evPct(x.help)}，推論<b>${x.spread > 0 ? '正確' : '錯誤'}</b>` : `${h} 天後：還差 ${h - (r.soFar?.days || 0)} 個交易日`; };
+  const now = r.soFar && r.soFar.days < 20 ? `<br>到目前 ${r.soFar.days} 天：受傷組 ${evPct(r.soFar.hurt)}、受惠組 ${evPct(r.soFar.help)}` : '';
+  return `<p class="small num">從 ${md(r.start)} 收盤起算，和全市場平均比。${now}<br>${one(5)}<br>${one(20)}</p>`;
+};
+const evRec = (h) => (h.s.n ? `20 天後：過去 ${h.s.n} 次對 ${h.s.win} 次` : '沒有過去成績');
+const evNews = (l) => `<ul class="ev-news">${l.map((h) => `<li><a href="${/^https:\/\//.test(h.link || '') ? esc(h.link) : `https://news.google.com/search?q=${encodeURIComponent(h.title)}&hl=zh-TW&gl=TW`}" target="_blank" rel="noopener">${esc(h.title)}</a>${h.source ? ` <span class="muted small">${esc(h.source)}・${md(h.date)}</span>` : ''}</li>`).join('')}</ul>`;
+function paintEvents() {
+  const all = activeEvents(state.evLog || {}, state.evHist || { templates: {} }), mine = new Set(state.watch);
+  const list = all.filter((x) => x.rec.verdict !== 'bad'), off = all.filter((x) => x.rec.verdict === 'bad');
+  const was = new Set([...$('evBody').querySelectorAll('details.ev[open]')].map((x) => x.dataset.key)), first = !$('evBody').querySelector('details.ev');
+  $('evBody').innerHTML = (list.length ? list.map((x, i) => {
+    const { ev } = x, r = evMeasure(ev, x.date), key = ev.id + x.date;
+    const own = r ? ['hurt', 'help'].flatMap((k) => r.members[k].filter((y) => mine.has(y.id)).map((y) => `${nameOf(y.id)}（${k === 'hurt' ? '受傷組' : '受惠組'}）`)) : [];
+    return `<details class="ev" data-key="${key}"${(first ? i === 0 : was.has(key)) ? ' open' : ''}><summary><b>${esc(ev.name)}</b><span class="muted small num">${md(x.date)}・${x.n} 家媒體</span>${own.length ? '<span class="small">有你的自選股</span>' : ''}<span class="ev-tag">${evRec(x.rec)}</span></summary>
+      ${evNews([...(x.heads || []), ...(x.latest || [])].slice(0, 5))}
+      ${own.length ? `<p class="small"><b>你的自選股：</b>${esc(own.join('、'))}</p>` : ''}
+      <p><b>卡住哪個環節：</b>${esc(ev.stuck)}</p>
+      <div class="ev-sides">${evSide('hurt', ev.hurt, r, mine)}${evSide('help', ev.help, r, mine)}
+        <div class="ev-side"><h4>什麼情況代表推論錯了</h4><ul class="ev-wrong">${ev.wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
+        <div class="ev-side"><h4>對答案</h4>${evScore(r)}</div></div>
+    </details>`;
+  }).join('') : '<p class="empty">近 45 天沒有符合的大事。</p>') + (off.length ? `<h3 class="tr-sub">也發生了，但推論過去沒用</h3><p class="muted small">20 天後的結果沒有比亂猜好，所以只留新聞，不列股票。</p>${off.map((x) => `<div class="ev-off"><p><b>${esc(x.ev.name)}</b> <span class="muted small num">${md(x.date)}・${x.n} 家媒體・${evRec(x.rec)}</span></p>${evNews((x.heads || []).slice(0, 2))}</div>`).join('')}` : '');
+}
+function paintEvTpl() {
+  const h = state.evHist;
+  if (!h?.from) { $('evTplNote').textContent = ''; return; }
+  const a = h.total.now, b = h.total.d20, pc = (x) => Math.round((x.win / x.n) * 100);
+  $('evWarn').innerHTML = `<b>用來看懂新聞，不要當買進訊號：</b>過去 ${a.n} 次大事，推論方向在消息當下對了 ${pc(a)}%，但看到新聞隔天才買，20 個交易日後只對 ${pc(b)}%。`;
+  $('evTplNote').innerHTML = `用 ${h.from.slice(0, 4)} 年以來真的發生過的 ${a.n} 次大事檢查。從消息前一天到隔天收盤，推論方向對了 <b>${a.win} 次（${pc(a)}%）</b>；但等到下一個交易日收盤才買，20 個交易日後只對 <b>${b.win}／${b.n} 次（${pc(b)}%）</b>，和丟銅板差不多。報酬都是和全市場平均比，沒扣交易成本。點名稱看推論和每一次的結果。`;
+  const ord = { good: 0, few: 1, bad: 2 };
+  $('evTpl').innerHTML = EVENTS.map((ev) => ({ ev, ...record(ev, h, state.evLog) })).sort((x, y) => ord[x.verdict] - ord[y.verdict] || (y.s.mean ?? -99) - (x.s.mean ?? -99)).map(({ ev, s, s0, verdict: v }) => `<tr data-ev="${ev.id}"${state.evOne === ev.id ? ' class="self"' : ''}><td class="l"><button type="button" class="nm linklike">${esc(ev.name)}</button></td><td>${s0.n ? `${s0.win}／${s0.n}` : '–'}</td><td>${s.n ? `${s.win}／${s.n}` : '–'}</td><td>${evPct(s.hurt)}</td><td>${evPct(s.help)}</td><td>${evPct(s.n ? s.mean : null)}</td><td class="l">${EV_LABEL[v]}</td></tr>`).join('');
+  const ev = EVENTS.find((x) => x.id === state.evOne);
+  if (!ev) { $('evOne').innerHTML = ''; return; }
+  const t = record(ev, h, state.evLog), side = (s) => `${esc(s.why)}${evHas(s) ? `（${esc([...s.cats, ...(s.ids || []).slice(0, 6).map(nameOf)].join('、'))}${(s.ids || []).length > 6 ? '等' : ''}）` : ''}`;
+  $('evOne').innerHTML = `<h3 class="tr-sub">${esc(ev.name)}</h3><p><b>卡住：</b>${esc(ev.stuck)}<br><b>受傷：</b>${side(ev.hurt)}<br><b>受惠：</b>${side(ev.help)}<br><b>推論錯了的情況：</b>${esc(ev.wrong.join('；'))}<br><b>哪些日子算：</b>${esc(t.how)}</p>
+    <div class="tbl-wrap"><table class="tbl num"><thead><tr><th class="l">日期</th><th class="l">發生什麼</th><th>當下相差</th><th>20 天受傷組</th><th>20 天受惠組</th><th>20 天相差</th></tr></thead><tbody>${t.events.slice().reverse().map((e) => `<tr><td class="l">${e.date.replaceAll('-', '/')}</td><td class="l ev-title">${esc(e.what)}</td><td>${evPct(e.now?.spread)}</td><td>${evPct(e.d20?.hurt)}</td><td>${evPct(e.d20?.help)}</td><td>${evPct(e.d20?.spread)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+$('evScan').addEventListener('click', () => renderEvents({ force: true }));
+$('evTpl').addEventListener('click', (e) => { const tr = e.target.closest('[data-ev]'); if (tr) { state.evOne = state.evOne === tr.dataset.ev ? null : tr.dataset.ev; paintEvTpl(); if (state.evOne) $('evOne').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
+$('evBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
+
 // ---------- 大盤體質明細與資料品質 ----------
 function renderHealth(m = state.healthMkt || state.market) {
   if (!m?.dates?.length) return;
@@ -649,6 +728,7 @@ $('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[
 function setMk(t) {
   document.querySelectorAll('[data-mk-panel]').forEach((p) => { p.hidden = p.dataset.mkPanel !== t; });
   document.querySelectorAll('#mkTabs [data-mk]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mk === t)));
+  if (t === 'event') renderEvents();
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
 }
 $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) { setMk(b.dataset.mk); history.replaceState(null, '', '#' + b.dataset.mk); } });
@@ -658,4 +738,4 @@ if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; se
 else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="groups"]').click(); }, 0); }
 else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { setMk('pick'); $('pickTabs').querySelector(`[data-pk="${['strong', 'rev', 'scan', 'ww', 'movers'].includes(hv) ? hv : 'scan'}"]`).click(); }, 0);
 else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
-else if (['market', 'theme', 'news'].includes(hk)) setTimeout(() => { setMk(hk); if (hk === 'theme' && hv === 'rotation') $('trTabs').querySelector('[data-tr="rotation"]').click(); }, 0);
+else if (['market', 'theme', 'news', 'event'].includes(hk)) setTimeout(() => { setMk(hk); if (hk === 'theme' && hv === 'rotation') $('trTabs').querySelector('[data-tr="rotation"]').click(); }, 0);

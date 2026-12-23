@@ -29,6 +29,7 @@ import { THEMES } from './lib/sectors.js';
 import { evaluateAll, getHoldings } from './lib/tracking.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { checkUpdate } from './lib/update.js';
+import { scanEvents } from './lib/event-scan.js';
 import { singles } from './lib/chain.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadUsEarnings } from './lib/macro.js';
@@ -75,6 +76,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === DAILY && tradingDay) await dailyRefresh();
     if (alarm.name === WEEKLY) await weeklyNotice();
     if (alarm.name === MARGIN) await noticeUpdate().catch(() => {});
+    if (alarm.name === MARGIN) await scanEvents().catch(() => {}); // 大事拆解：只記錄，不通知
     if (alarm.name === MARGIN && tradingDay) await marginRefresh();
     if (alarm.name === LIVE) {
       if (inSession(Date.now(), closed, 1)) await intradayCheck().catch(() => {});
