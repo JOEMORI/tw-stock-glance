@@ -671,3 +671,14 @@ a.btn { display: inline-flex; align-items: center; color: var(--ink); text-decor
 .obs-mini .obs-x { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; text-decoration: none; }
 .entry-risk { border-top: 1px solid var(--line-soft); margin-top: 16px; padding-top: 4px; }
 .entry-risk .r-grid { margin: 8px 0; }
+
+/* 自選股警訊總表 */
+.tbl-wrap { overflow-x: auto; }
+.wt-tbl th.c { text-align: center; }
+.wt-tbl .wt-l { border-left: 1px solid var(--line); }
+.wt-tbl .wt-on { font-weight: 600; }
+.wt-tbl .wt-bad td:first-child { box-shadow: inset 3px 0 0 #B45309; }
+.wt #wtMore { margin-top: 10px; width: auto; justify-self: start; align-self: flex-start; }
+.evb { margin: 6px 0 8px; padding-left: 20px; line-height: 1.7; }
+.evb li + li { margin-top: 8px; }
+#evBox:not(:empty) { border-bottom: 1px solid var(--line-soft); margin-bottom: 16px; padding-bottom: 6px; }

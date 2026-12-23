@@ -188,7 +188,7 @@
 .intel > li:not(:has(.body)) { display: block; }
 
 /* 大事拆解 */
-.tbl-wrap { overflow-x: auto; }
+
 .ev-tpl th.l:last-child, .ev-tpl td.l:last-child { white-space: nowrap; }
 .ev-tools { display: flex; align-items: center; gap: 10px; }
 .ev { border-top: 1px solid var(--line-soft); }

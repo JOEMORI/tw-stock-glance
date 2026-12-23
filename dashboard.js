@@ -23,7 +23,7 @@ import { patchData } from './lib/patch.js';
 import { loadIndex } from './lib/indexes.js';
 import { reviewStock, H as REVIEW_H } from './lib/review.js';
 import { recordDay, loadJournal, itemsFromAnalysis, scorecard, JKEYS, HORIZONS, MIN_N } from './lib/journal.js';
-import { THEMES, industryGroups, fineGroups, sectorTable, rankBy, screen, SCREEN, peers, marketSeries, metrics, SKIP_INDUSTRY } from './lib/sectors.js';
+import { THEMES, industryGroups, fineGroups, sectorTable, rankBy, screen, SCREEN, peers, marketSeries } from './lib/sectors.js';
 import { collectConferences } from './lib/conferences.js';
 import { loadCalendar, addCustomEvent, removeCustomEvent } from './lib/calendar.js';
 import { loadShareholding, holdingSeries } from './lib/tdcc.js';
@@ -52,6 +52,9 @@ import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuil
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { loadGroups, groupOf, groupHTML } from './lib/groups.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
+import { warnRow, lowInfo, EVIDENCE as WARN_EV } from './lib/warn-table.js';
+import { dayStats, decompose } from './lib/decompose.js';
+import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
 import { checkUpdate, ZIP_URL } from './lib/update.js';
 import { makeBackup, applyBackup, checkBackup, summarize, toBlob, fromFile } from './lib/backup.js';
 import { loadEventResults, impactOf } from './lib/event-results.js';
@@ -1522,6 +1525,7 @@ function newsItems(id) {
 }
 function renderNews() {
   renderAnns();
+  renderEvBox();
   if (state.newsMode === 'rel') return renderRelNews();
   const all = state.newsMode === 'all';
   const ids = all ? state.watch : [state.cur];
@@ -1629,7 +1633,7 @@ $('refresh').addEventListener('click', async () => {
 
 // 計畫頁新增或移除持股、計畫時，重算三件事
 chrome.storage.onChanged.addListener(async (changes, area) => {
-  if (area !== 'sync' || !(changes.holdings || changes.plans)) return;
+  if (area !== 'local' || !(changes.holdings || changes.plans)) return;
   state.holdings = await getHoldings().catch(() => []);
   renderOverview();
   renderHighlights();
@@ -1725,43 +1729,28 @@ const tstDate = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 1
 const daysTo = (d) => Math.round((Date.parse(d) - Date.parse(tstDate())) / 86400000);
 const whenText = (n) => (n === 0 ? '今天' : n === 1 ? '明天' : `${n} 天後`);
 
-// 今日漲跌拆解：本股和大盤、族群、關聯美股前一晚比較，推估是跟著誰動
+// 今日漲跌拆解：全市場平均 ＋ 同業 ＋ 自己 ＝ 今天的漲跌（lib/decompose.js）。總表和個股頁用同一份
+function dayParts(id) {
+  const m = state.market;
+  if (!m?.dates?.length) return null;
+  state.fine ||= fineAll(state.clsOv || {});
+  if (state.dayAt !== m.prices.at(-1) || state.dayFine !== state.fine) { state.day = dayStats(m, state.fine); state.dayAt = m.prices.at(-1); state.dayFine = state.fine; }
+  return state.day ? decompose(state.day, id) : null;
+}
+const pctB = (x) => { const v = Math.abs(x) < 0.05 ? 0 : x; return x == null ? '<span class="muted">–</span>' : `<b class="num ${tone(v)}">${sPct(v, 1)}</b>`; };
 function renderAttrib() {
   const id = state.cur;
   const a = state.an[id];
   const el = $('attrib');
   if (!a || a.empty) return (el.innerHTML = '');
-  const date = a.last.time;
-  const r = a.pct;
-  const chips = [['本股', r, true]];
-  // 大盤：上市看加權、上櫃看櫃買，日期要和本股最新一天相同
-  const otc = state.info[id]?.type === 'tpex';
-  const idxDay = (s) => (s && s.length > 1 && s.at(-1)[0] === date ? (s.at(-1)[1] / s.at(-2)[1] - 1) * 100 : null);
-  let mkt = otc ? idxDay(state.mkt?.tpex) : idxDay(state.mkt?.taiex);
-  const dx = state.detail?.idx?.taiex;
-  if (mkt == null && !otc && dx && state.detail.date === date) mkt = (dx[1] / (dx[0] - dx[1])) * 100;
-  if (mkt != null) chips.push([otc ? '櫃買' : '加權', mkt]);
-  // 族群：本股所屬題材（沒有題材就用官方產業）的其他成分股平均
-  let sec = null;
-  const mk = state.market;
-  if (mk && mk.dates.at(-1) === date) {
-    const theme = THEMES.find((t) => t.ids.includes(id));
-    const cat = (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c));
-    const ids = theme ? theme.ids : cat ? Object.keys(state.info).filter((x) => (state.info[x]?.industries || []).includes(cat)) : [];
-    const rs = ids.filter((x) => x !== id).map((x) => metrics(mk, x)?.r1).filter((x) => x != null);
-    if (rs.length >= 2) { sec = rs.reduce((s, x) => s + x, 0) / rs.length; chips.push([(theme ? theme.name : cat) + '族群', sec]); }
-  }
+  const p = dayParts(id);
+  if (!p || p.date !== a.last.time) return (el.innerHTML = '<span class="muted small">漲跌拆解：全市場行情更新到同一天後顯示</span>');
   // 關聯美股：相關 0.2 以上、前一晚漲跌最大的一檔
   const us = (state.relM[id] || []).filter((x) => x.m && x.e.kind === 'us' && (x.m.corr ?? 0) >= 0.2).sort((x, y) => Math.abs(y.m.r1) - Math.abs(x.m.r1))[0];
-  if (us) chips.push([(us.e.name || us.e.id) + ' 前一晚', us.m.r1]);
-  // 判斷：與族群差距小且族群明顯偏離大盤 → 跟族群；與大盤差距小 → 跟大盤；都差很多 → 個股因素
-  let verdict = '';
-  const near = (x, y) => Math.abs(x - y) <= Math.max(1, Math.abs(y) * 0.5);
-  if (sec != null && near(r, sec) && (mkt == null || Math.abs(sec - mkt) >= 0.8)) verdict = '主要跟著族群一起動';
-  else if (mkt != null && near(r, mkt) && Math.abs(r) < 2) verdict = '和大盤差不多，沒有明顯個股因素';
-  else if (us && Math.sign(us.m.r1) === Math.sign(r) && Math.abs(us.m.r1) >= 1.5) verdict = `和 ${us.e.name || us.e.id} 前一晚同方向，可能受美股帶動`;
-  else if (mkt != null) verdict = `明顯${r > mkt ? '強' : '弱'}於大盤${sec != null ? '與族群' : ''}，可能有個股因素（看下方公告與新聞）`;
-  el.innerHTML = `<span class="muted small">漲跌拆解</span>${chips.map(([k, v, self]) => `<span class="ac${self ? ' self' : ''}"><span>${esc(k)}</span><b class="num ${tone(v)}">${sPct(v)}</b></span>`).join('')}${verdict ? `<span class="verdict">→ ${verdict}</span>` : ''}`;
+  const ac = (k, v) => `<span class="ac"><span>${k}</span>${pctB(v)}</span>`;
+  const tail = { own: '，先看「新聞公告」找原因', mkt: '，不用急著找個股的壞消息', peer: '，看同業的共同原因' }[p.why.k] || '';
+  el.innerHTML = `<span class="muted small">今天為什麼漲跌</span><span class="ac self"><span>${md(p.date)}</span>${pctB(p.r)}</span><span class="muted">＝</span>${ac('全市場平均', p.mkt)}${p.peer == null ? '' : `<span class="muted">＋</span>${ac(`同業（${esc(p.cat)} ${p.n} 檔）`, p.peer)}`}<span class="muted">＋</span>${ac('自己', p.own)}
+    <span class="verdict">→ ${p.why.t}${p.why.k === 'mkt' && p.r > 0 ? '' : tail}${us ? `<span class="muted small">　關聯美股 ${esc(us.e.name || us.e.id)} 前一晚 ${sPct(us.m.r1, 1)}</span>` : ''}</span>`;
 }
 
 // 今日訊號：技術、籌碼、營收的訊號集中在這裡（原本分散在重點摘要、今日新訊號、持續狀態、訊號歷史表與籌碼區）
@@ -2374,6 +2363,7 @@ async function loadCond() {
   state.condBusy = false;
   const a = state.an[state.cur], e = entryOf(state.cur);
   if (e) renderRisk(state.cur, a, e.price, priceDigits(a.last.close));
+  renderWarnTable();
 }
 const rItem = (k, v, sub = '') => `<div class="r-item"><span class="muted small">${k}</span><b class="num">${v}</b><span class="muted small num">${sub}</span></div>`;
 function renderRisk(id, a, p, dg) {
@@ -2999,6 +2989,46 @@ function holdingOf(id) {
   return { shares, cost: list.reduce((s, h) => s + h.cost * h.shares, 0) / shares, stop: Math.max(0, ...list.map((h) => h.stop || 0)) };
 }
 
+// ---------- 自選股警訊總表 ----------
+const WT_SHOW = 8;
+let wtAll = false;
+function renderWarnTable() {
+  const m = state.market, today = tstDate(), held = new Set((state.holdings || []).map((h) => h.id));
+  const ids = [...new Set([...held, ...state.watch])].filter((id) => /^[1-9]\d{3}$/.test(id));
+  if (!ids.length) { $('wtBody').innerHTML = '<tr><td colspan="11" class="l empty">加入自選股後顯示</td></tr>'; return; }
+  if (!state.cond && state.fundRaw) loadCond();
+  const lk = `${m?.dates?.at(-1)}|${m?.dates?.length}`;
+  if (state.lowAt !== lk) { state.low = {}; state.lowAt = lk; }
+  const rows = ids.map((id) => ({ id, w: warnRow({ ...(state.fundRaw?.[id] || {}), cond: state.cond?.scores?.[id] || null, low: (state.low[id] ??= lowInfo(m, id)) }, today), p: dayParts(id) }))
+    .sort((a, b) => b.w.n - a.w.n || held.has(b.id) - held.has(a.id) || (a.p?.own ?? 99) - (b.p?.own ?? 99));
+  const cell = (c) => (c.on == null ? `<td class="muted">${c.t || '–'}</td>` : c.on ? `<td class="wt-on">${c.t}</td>` : `<td class="muted">${c.t || '沒有'}</td>`);
+  $('wtBody').innerHTML = rows.slice(0, wtAll ? rows.length : WT_SHOW).map(({ id, w, p }) => `<tr${w.n >= 2 ? ' class="wt-bad"' : ''}><td class="l">${stockLink(id, nameOf(id))}${held.has(id) ? ' <span class="muted small">持有</span>' : ''}</td><td><b>${w.known ? w.n : '–'}</b>${w.known && w.known < 4 ? `<span class="muted small">／${w.known}</span>` : ''}</td>${w.cells.map(cell).join('')}<td class="wt-l">${pctB(p?.r)}</td><td>${pctB(p?.mkt)}</td><td${p?.cat ? ` title="${esc(p.cat)}其他 ${p.n} 檔平均，再減全市場平均"` : ''}>${pctB(p?.peer)}</td><td>${pctB(p?.own)}</td><td class="l small">${p ? p.why.t : ''}</td></tr>`).join('');
+  $('wtMore').hidden = rows.length <= WT_SHOW;
+  $('wtMore').textContent = wtAll ? '只看前面幾檔' : `顯示全部 ${rows.length} 檔`;
+  const bad = rows.filter((x) => x.w.n >= 2), ready = state.fundRaw && state.cond;
+  $('wtSum').textContent = !ready ? '基本面資料整理中' : bad.length ? `${bad.length} 檔有 2 個以上警訊` : '沒有股票同時出現 2 個以上警訊';
+  const day = rows.find((x) => x.p)?.p.date;
+  $('wtDay').textContent = !day || day === today ? '今天為什麼漲跌' : `${md(day)} 為什麼漲跌`;
+  const E = WARN_EV.by, f = (n) => `${E[n].ex > 0 ? '多漲' : '少漲'} ${Math.abs(E[n].ex).toFixed(1)}%（${WARN_EV.months} 個月有 ${E[n].worse} 個月較差）`;
+  $('wtNote').innerHTML = `警訊：營收年增連 2 個月為負、單季本業由賺轉虧、體質分 20 以下、5 個交易日內創 60 日收盤新低。${WARN_EV.from}以來全市場實測，之後 60 個交易日和其他股票比，沒有警訊的平均${f(0)}，2 個的${f(2)}，3 個以上的${f(3)}。這是平均值，3 個以上的也只有 ${WARN_EV.lose3}% 輸給一半以上的股票，所以是提醒重新檢查，不是賣出訊號。`;
+}
+$('wtMore').addEventListener('click', () => { wtAll = !wtAll; renderWarnTable(); });
+$('wtBody').addEventListener('click', (e) => { const a = e.target.closest('[data-open]'); if (a) { e.preventDefault(); openStock(a.dataset.open); } });
+
+// ---------- 個股頁：和這檔有關的大事 ----------
+async function renderEvBox() {
+  const id = state.cur, el = $('evBox');
+  if (!state.evHist) { state.evHist = await loadEventHistory(); state.evLog = await getEventLog(); state.evCache = {}; }
+  if (id !== state.cur) return;
+  state.fine ||= fineAll(state.clsOv || {});
+  const list = eventsFor(id, activeEvents(state.evLog, state.evHist), state.fine, state.market, state.evCache);
+  el.innerHTML = list.length ? `<h3>相關大事</h3><ul class="evb">${list.map((x) => {
+    const g = x.side === 'hurt' ? '受傷組' : '受惠組', h = x.heads?.[0], s = x.rec.s;
+    const cmp = x.since ? `從 ${md(x.since.start)} 收盤起算 ${x.since.days} 個交易日，這檔比全市場平均 ${pctB(x.since.self)}，${g}平均 ${pctB(x.since.group)}` : x.now ? `消息前一天到 ${md(x.now.last)}，這檔比全市場平均 ${pctB(x.now.self)}，${g}平均 ${pctB(x.now.group)}` : '下一個交易日收盤後開始算漲跌';
+    return `<li><b>${esc(x.ev.name)}</b>（${md(x.date)}）：這檔在<b>${g}</b>，${esc(x.ev[x.side].why)}。<br><span class="small num">${cmp}。這種推論 20 個交易日後，過去 ${s.n} 次對 ${s.win} 次。</span>${h ? `<br><span class="small">新聞：${/^https:\/\//.test(h.link || '') ? `<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>` : esc(h.title)}</span>` : ''}</li>`;
+  }).join('')}</ul><p class="muted small">依產業分類自動判斷，不代表公司真的受影響。<a href="radar.html#event">看完整的大事拆解</a></p>` : '';
+}
+
 // ---------- 今天要看的三件事 ----------
 let briefTimer = null;
 function renderBrief() {
@@ -3024,14 +3054,19 @@ async function buildBriefNow() {
     const { fundSeen = {} } = await chrome.storage.local.get('fundSeen');
     const fq = await readPrefix('fq:');
     state.fundSig = {};
+    const fundRaw = {};
     for (const id of new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])) {
       const raw = state.data[id] || (await loadStock(id, { lite: true }).catch(() => null));
-      const sg = markFresh(id, fundSignals({ revenue: raw?.revenue, quarters: singles(fq, id), financial: /金融/.test((state.info[id]?.industries || []).join()) }, today), fundSeen, today);
+      const fr = { revenue: raw?.revenue, quarters: singles(fq, id), financial: /金融/.test((state.info[id]?.industries || []).join()) };
+      fundRaw[id] = fr;
+      const sg = markFresh(id, fundSignals(fr, today), fundSeen, today);
       if (sg.length) state.fundSig[id] = sg;
       items.push(...fundItems(id, nameOf(id), sg, { holding: !!holdingOf(id) }));
     }
+    state.fundRaw = fundRaw;
     await chrome.storage.local.set({ fundSeen: trimSeen(fundSeen, today) });
   } catch (e) { /* 略過 */ }
+  renderWarnTable();
   try {
     state.fine ||= fineAll(state.clsOv || {});
     const mine = [...new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])], since = new Date(Date.parse(today) - 3 * 864e5).toISOString().slice(0, 10);

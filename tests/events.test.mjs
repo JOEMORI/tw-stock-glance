@@ -9,7 +9,7 @@ globalThis.chrome = { runtime: { getURL: (x) => x }, storage: { local: {
   get: async (k) => structuredClone(k == null ? store : Object.fromEntries([].concat(k).filter((x) => x in store).map((x) => [x, store[x]]))),
   set: async (o) => { Object.assign(store, structuredClone(o)); } } } };
 globalThis.fetch = async () => ({ json: async () => history });
-const { scanEvents, windows, activeEvents, record, settle } = await import('../lib/event-scan.js');
+const { scanEvents, windows, activeEvents, record, settle, eventsFor } = await import('../lib/event-scan.js');
 const ev = (id) => EVENTS.find((e) => e.id === id);
 
 test('範本：欄位齊全，推論用到的分類和代號格式正確', () => {
@@ -89,4 +89,13 @@ test('隨附的歷史資料：每種大事都有日期、認定標準和結果�
   for (const e of EVENTS) { const t = h.templates[e.id]; assert.ok(t?.how && t.events.length >= 3, e.id); for (const x of t.events) if (x.d20) { n++; if (x.d20.spread > 0) win++; } }
   assert.ok(Math.abs(h.total.d20.n - n) <= 3); assert.ok(Math.abs(h.total.d20.win - win) <= 6); // 個別結果只留一位小數
   assert.match(h.seedTo, /^20\d\d-\d\d-\d\d$/);
+});
+test('個股頁：只列這檔在受傷組或受惠組、而且推論沒被淘汰的大事', () => {
+  const D = [], P = []; let d = '2026-11-01';
+  for (let i = 0; i < 40; i++) { D.push(d); P.push(Object.fromEntries(['2303', '2344', '1101', '1102', '1103', '1104'].map((id) => [id, [100, 5000, i > 31 && id === '2303' ? 0.01 : 0]]))); d = addDays(d, 1); }
+  const x = { ev: ev('chipban'), date: D[30], n: 9, heads: [], rec: { verdict: 'good', s: { n: 12, win: 7 } } }, fine = { 2344: '記憶體' };
+  const [r] = eventsFor('2303', [x], fine, { dates: D, prices: P });
+  assert.equal(r.side, 'help'); assert.equal(r.since.days, 8); assert.ok(r.since.self > r.since.group);
+  assert.equal(eventsFor('1101', [x], fine, { dates: D, prices: P }).length, 0); assert.equal(eventsFor('2303', [{ ...x, rec: { verdict: 'bad', s: {} } }], fine, null).length, 0);
+  assert.equal(eventsFor('2303', [x], fine, null)[0].since, null);
 });

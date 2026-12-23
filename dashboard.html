@@ -73,6 +73,19 @@
   <div id="market" class="mkt num" aria-label="大盤概況"></div>
   <div id="market2" class="mkt mkt2 num" aria-label="匯率與原物料"></div>
 
+  <section class="card wt" id="secWarn" aria-labelledby="wtH">
+    <div class="row-between"><h2 class="sec-title" id="wtH">自選股警訊總表</h2><span id="wtSum" class="muted small"></span></div>
+    <div class="tbl-wrap"><table class="tbl num wt-tbl">
+      <thead>
+        <tr><th class="l" rowspan="2">股票</th><th class="c" colspan="5">要重新檢查的警訊</th><th class="c wt-l" colspan="5" id="wtDay">今天為什麼漲跌</th></tr>
+        <tr><th>警訊</th><th>營收</th><th>本業</th><th>體質分</th><th>股價</th><th class="wt-l">漲跌</th><th>全市場平均</th><th>同業</th><th>自己</th><th class="l">主因</th></tr>
+      </thead>
+      <tbody id="wtBody"><tr><td colspan="11" class="l empty">資料載入中</td></tr></tbody>
+    </table></div>
+    <button id="wtMore" class="btn" type="button" hidden></button>
+    <p id="wtNote" class="muted small"></p>
+  </section>
+
   <nav class="jump" aria-label="切換股票與區塊">
     <div class="jump-left">
       <button id="sideOpen" class="btn side-open" type="button" aria-controls="side">自選股 »</button>
@@ -207,6 +220,7 @@
       </section>
 
       <section class="card" id="secNews" data-tab="news">
+        <div id="evBox"></div>
         <div class="row-between"><h3>公司公告（重大訊息）</h3><span class="muted small">證交所、櫃買中心公布，近 45 天</span></div>
         <ul id="anns" class="anns"></ul>
         <div class="row-between" style="margin-top:18px"><h3>近期新聞</h3><div id="newsSeg" class="seg" role="group" aria-label="新聞範圍"><button type="button" data-v="cur" aria-pressed="true">本股</button><button type="button" data-v="rel" aria-pressed="false">關聯公司</button><button type="button" data-v="all" aria-pressed="false">全部自選股</button></div></div>

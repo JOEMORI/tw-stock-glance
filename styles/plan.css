@@ -2,7 +2,7 @@
 .plan-layout { margin: 16px 0; }
 .plan-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
-.tbl-wrap { overflow-x: auto; }
+
 .tag.warn { border-color: #B45309; color: #B45309; }
 .tag.self { border-style: dashed; }
 
