@@ -52,7 +52,6 @@ import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuil
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { loadGroups, groupOf, groupHTML } from './lib/groups.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
-import { warnRow, lowInfo, EVIDENCE as WARN_EV } from './lib/warn-table.js';
 import { dayStats, decompose } from './lib/decompose.js';
 import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
 import { checkUpdate, ZIP_URL } from './lib/update.js';
@@ -1729,7 +1728,7 @@ const tstDate = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 1
 const daysTo = (d) => Math.round((Date.parse(d) - Date.parse(tstDate())) / 86400000);
 const whenText = (n) => (n === 0 ? '今天' : n === 1 ? '明天' : `${n} 天後`);
 
-// 今日漲跌拆解：全市場平均 ＋ 同業 ＋ 自己 ＝ 今天的漲跌（lib/decompose.js）。總表和個股頁用同一份
+// 今日漲跌拆解：全市場平均 ＋ 同業 ＋ 自己 ＝ 今天的漲跌（lib/decompose.js）
 function dayParts(id) {
   const m = state.market;
   if (!m?.dates?.length) return null;
@@ -2363,7 +2362,6 @@ async function loadCond() {
   state.condBusy = false;
   const a = state.an[state.cur], e = entryOf(state.cur);
   if (e) renderRisk(state.cur, a, e.price, priceDigits(a.last.close));
-  renderWarnTable();
 }
 const rItem = (k, v, sub = '') => `<div class="r-item"><span class="muted small">${k}</span><b class="num">${v}</b><span class="muted small num">${sub}</span></div>`;
 function renderRisk(id, a, p, dg) {
@@ -2989,32 +2987,6 @@ function holdingOf(id) {
   return { shares, cost: list.reduce((s, h) => s + h.cost * h.shares, 0) / shares, stop: Math.max(0, ...list.map((h) => h.stop || 0)) };
 }
 
-// ---------- 自選股警訊總表 ----------
-const WT_SHOW = 8;
-let wtAll = false;
-function renderWarnTable() {
-  const m = state.market, today = tstDate(), held = new Set((state.holdings || []).map((h) => h.id));
-  const ids = [...new Set([...held, ...state.watch])].filter((id) => /^[1-9]\d{3}$/.test(id));
-  if (!ids.length) { $('wtBody').innerHTML = '<tr><td colspan="11" class="l empty">加入自選股後顯示</td></tr>'; return; }
-  if (!state.cond && state.fundRaw) loadCond();
-  const lk = `${m?.dates?.at(-1)}|${m?.dates?.length}`;
-  if (state.lowAt !== lk) { state.low = {}; state.lowAt = lk; }
-  const rows = ids.map((id) => ({ id, w: warnRow({ ...(state.fundRaw?.[id] || {}), cond: state.cond?.scores?.[id] || null, low: (state.low[id] ??= lowInfo(m, id)) }, today), p: dayParts(id) }))
-    .sort((a, b) => b.w.n - a.w.n || held.has(b.id) - held.has(a.id) || (a.p?.own ?? 99) - (b.p?.own ?? 99));
-  const cell = (c) => (c.on == null ? `<td class="muted">${c.t || '–'}</td>` : c.on ? `<td class="wt-on">${c.t}</td>` : `<td class="muted">${c.t || '沒有'}</td>`);
-  $('wtBody').innerHTML = rows.slice(0, wtAll ? rows.length : WT_SHOW).map(({ id, w, p }) => `<tr${w.n >= 2 ? ' class="wt-bad"' : ''}><td class="l">${stockLink(id, nameOf(id))}${held.has(id) ? ' <span class="muted small">持有</span>' : ''}</td><td><b>${w.known ? w.n : '–'}</b>${w.known && w.known < 4 ? `<span class="muted small">／${w.known}</span>` : ''}</td>${w.cells.map(cell).join('')}<td class="wt-l">${pctB(p?.r)}</td><td>${pctB(p?.mkt)}</td><td${p?.cat ? ` title="${esc(p.cat)}其他 ${p.n} 檔平均，再減全市場平均"` : ''}>${pctB(p?.peer)}</td><td>${pctB(p?.own)}</td><td class="l small">${p ? p.why.t : ''}</td></tr>`).join('');
-  $('wtMore').hidden = rows.length <= WT_SHOW;
-  $('wtMore').textContent = wtAll ? '只看前面幾檔' : `顯示全部 ${rows.length} 檔`;
-  const bad = rows.filter((x) => x.w.n >= 2), ready = state.fundRaw && state.cond;
-  $('wtSum').textContent = !ready ? '基本面資料整理中' : bad.length ? `${bad.length} 檔有 2 個以上警訊` : '沒有股票同時出現 2 個以上警訊';
-  const day = rows.find((x) => x.p)?.p.date;
-  $('wtDay').textContent = !day || day === today ? '今天為什麼漲跌' : `${md(day)} 為什麼漲跌`;
-  const E = WARN_EV.by, f = (n) => `${E[n].ex > 0 ? '多漲' : '少漲'} ${Math.abs(E[n].ex).toFixed(1)}%（${WARN_EV.months} 個月有 ${E[n].worse} 個月較差）`;
-  $('wtNote').innerHTML = `警訊：營收年增連 2 個月為負、單季本業由賺轉虧、體質分 20 以下、5 個交易日內創 60 日收盤新低。${WARN_EV.from}以來全市場實測，之後 60 個交易日和其他股票比，沒有警訊的平均${f(0)}，2 個的${f(2)}，3 個以上的${f(3)}。這是平均值，3 個以上的也只有 ${WARN_EV.lose3}% 輸給一半以上的股票，所以是提醒重新檢查，不是賣出訊號。`;
-}
-$('wtMore').addEventListener('click', () => { wtAll = !wtAll; renderWarnTable(); });
-$('wtBody').addEventListener('click', (e) => { const a = e.target.closest('[data-open]'); if (a) { e.preventDefault(); openStock(a.dataset.open); } });
-
 // ---------- 個股頁：和這檔有關的大事 ----------
 async function renderEvBox() {
   const id = state.cur, el = $('evBox');
@@ -3054,19 +3026,14 @@ async function buildBriefNow() {
     const { fundSeen = {} } = await chrome.storage.local.get('fundSeen');
     const fq = await readPrefix('fq:');
     state.fundSig = {};
-    const fundRaw = {};
     for (const id of new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])) {
       const raw = state.data[id] || (await loadStock(id, { lite: true }).catch(() => null));
-      const fr = { revenue: raw?.revenue, quarters: singles(fq, id), financial: /金融/.test((state.info[id]?.industries || []).join()) };
-      fundRaw[id] = fr;
-      const sg = markFresh(id, fundSignals(fr, today), fundSeen, today);
+      const sg = markFresh(id, fundSignals({ revenue: raw?.revenue, quarters: singles(fq, id), financial: /金融/.test((state.info[id]?.industries || []).join()) }, today), fundSeen, today);
       if (sg.length) state.fundSig[id] = sg;
       items.push(...fundItems(id, nameOf(id), sg, { holding: !!holdingOf(id) }));
     }
-    state.fundRaw = fundRaw;
     await chrome.storage.local.set({ fundSeen: trimSeen(fundSeen, today) });
   } catch (e) { /* 略過 */ }
-  renderWarnTable();
   try {
     state.fine ||= fineAll(state.clsOv || {});
     const mine = [...new Set([...(state.holdings || []).map((h) => h.id), ...state.watch])], since = new Date(Date.parse(today) - 3 * 864e5).toISOString().slice(0, 10);
