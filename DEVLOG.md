@@ -14,7 +14,7 @@
   - 多因子：每月買分數前 10%，扣成本後每月比平均少 0.08%，不扣也只多 0.3%（t 0.7）。刪 factor_rank.py、walkforward.py、revenue_yoy.py、rev-yoy.json.gz 與相關程式；結果留在這份紀錄，不要再加回來。
 - 也試過、沒有做的：跌 10% 停損讓 60 日平均從 3.2% 變 1.7%（跌逾兩成的機會 10% 變 2%）；國發會景氣燈號；主動式 ETF 新買與出清；Chrome 內建 AI（不支援中文）。數字在專案的交接文件。
 - 大字版：easy.html、easy.js、lib/easy.js（句子是純函式，畫面和語音用同一份）。語音用 speechSynthesis，一句一句唸，優先選台灣、裝在本機的語音。easyFirst 會讓 background.js 把工具列彈出視窗拿掉，改開這一頁。
-- 按一下更新（lib/self-update.js、lib/update-ui.js）：下載網站上的 zip，核對 version.json 的 sha256、插件名稱、版本，全部解開沒問題才寫檔；內容一樣的跳過，manifest.json 最後寫，寫完逐檔讀回比對。重新載入前把 reopen 記進 storage，background.js 醒來後打開原本那一頁。
+- 按一下更新（lib/self-update.js、lib/update-ui.js）：下載網站上的 zip，核對 version.json 的 sha256、插件名稱、版本，全部解開沒問題才寫檔；內容一樣的跳過，manifest.json 最後寫，寫完逐檔讀回比對；寫到一半失敗就把改過的檔案換回舊內容，因為新舊混在一起時頁面會打不開，按鈕也就按不到了（測試時故意弄壞一個檔碰到的）。重新載入前把 reopen 記進 storage，background.js 醒來後打開原本那一頁。
   - 實測：Linux 的 Chromium 158，真的插件、真的資料夾選擇視窗、本機假網站，連續更新三次。第一次選資料夾並按允許；第二次 Chrome 問「這次允許／每次造訪都允許」；選後者之後第三次沒有再問。262 個檔案約 3 秒。沒有在 Mac 和 Windows 實際試過。
   - 插件重新載入需要開著開發人員模式；沒開的話，重新載入後會被停用（測試時碰到）。使用者本來就是用這個模式安裝的。
 - 修正 lib/market.js：ensureMarket 清舊資料時把 mkt:d:（最新一天明細）一起刪掉，所以每次打開都要重抓四個全市場檔。做大字版時發現指數那行更新後會消失才找到，補在 market-health 測試。

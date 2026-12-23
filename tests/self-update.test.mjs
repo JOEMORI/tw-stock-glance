@@ -52,12 +52,14 @@ test('選到的資料夾要是正在執行的那一個', async () => {
   assert.equal(await checkFolder(folder({ 'manifest.json': manifest('5.0.0') }), '5.0.0'), '');
   assert.match(await checkFolder(folder({ 'manifest.json': manifest('4.9.0') }), '5.0.0'), /4\.9\.0 版/); assert.match(await checkFolder(folder({}), '5.0.0'), /沒有這個插件/); assert.match(await checkFolder(folder({ 'manifest.json': manifest('5.0.0', '別的') }), '5.0.0'), /沒有這個插件/);
 });
-test('只寫有變的檔案，manifest.json 最後寫；寫不進去時版本號不變', async () => {
+test('只寫有變的檔案，manifest.json 最後寫；寫到一半失敗就還原', async () => {
   const files = await unzip(zip([['.github/workflows/x.yml', 'y'], ['manifest.json', manifest('5.1.0')], ['a.js', 'same'], ['lib/b.js', 'new'], ['lib/c.js', 'add']]));
   const f = folder({ 'manifest.json': manifest('5.0.0'), 'a.js': 'same', 'lib/b.js': 'old', '我的筆記.txt': '不要動' }), r = await install(f, files);
   assert.deepEqual(r, { total: 4, changed: 3 }); assert.deepEqual(f.log, ['lib/b.js', 'lib/c.js', 'manifest.json']); assert.equal(f.files.get('我的筆記.txt').toString(), '不要動'); assert.ok(!f.files.has('.github/workflows/x.yml'));
   const g = folder({ 'manifest.json': manifest('5.0.0'), 'lib/b.js': 'old' }, ['lib/c.js']);
-  await assert.rejects(install(g, files), /lib\/c\.js 寫不進去.*手動更新/); assert.match(g.files.get('manifest.json').toString(), /5\.0\.0/);
+  await assert.rejects(install(g, files), /lib\/c\.js 寫不進去.*已經還原.*手動更新/); assert.match(g.files.get('manifest.json').toString(), /5\.0\.0/); assert.equal(g.files.get('lib/b.js').toString(), 'old', '先寫好的檔案要換回舊的');
+  const h = folder({ 'manifest.json': manifest('5.0.0'), 'lib/b.js': 'old' }, ['manifest.json']);
+  await assert.rejects(install(h, files), /manifest\.json 寫不進去/); assert.equal(h.files.get('lib/b.js').toString(), 'old');
 });
 test('version.json 附上壓縮檔的雜湊值', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsg-')), z = path.join(dir, 'a.zip'), v = path.join(dir, 'version.json');
