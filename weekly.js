@@ -2,7 +2,7 @@ import { initScale } from './lib/ui.js';
 initScale();
 import { getWatchlist, getSettings, localKeys } from './lib/storage.js';
 import { loadStock, getStockInfo, loadEntityLong } from './lib/api.js';
-import { analyze, aggregate, levels, breakouts, sma, instDaily, priceDigits, weekBand, weekKeyOf } from './lib/indicators.js';
+import { analyze, aggregate, levels, breakouts, sma, instDaily, weekBand, weekKeyOf } from './lib/indicators.js';
 import { getRelations } from './lib/relations.js';
 import { ensureMarket, readMarket } from './lib/market.js';
 import { THEMES, sectorTable, rankBy } from './lib/sectors.js';
@@ -17,7 +17,7 @@ import { googleNews } from './lib/gnews.js';
 import { loadBuiltin, fineAll } from './lib/classify.js';
 import { getHoldings } from './lib/tracking.js';
 import { weekAhead, checkWeek, tally, settleDates, weekChanges } from './lib/weekahead.js';
-import { $, esc, fmtP, fmtInt, sInt, sPct, tone, arrow, md, fmtCorr } from './lib/format.js';
+import { $, esc, fmtInt, sPct, tone, md } from './lib/format.js';
 
 const W = ['日', '一', '二', '三', '四', '五', '六'];
 const wd = (date) => W[new Date(date + 'T00:00:00Z').getUTCDay()];
@@ -72,14 +72,7 @@ function weekStats(a, data) {
     foreign: sum('foreign'), trust: sum('trust'), dealer: sum('dealer'),
     res: lv.res?.price ?? null, sup: lv.sup?.price ?? null, events,
     low: band?.low ?? close, high: band?.high ?? close,
-    spark: d.slice(-10).map((x) => x.close),
   };
-}
-
-function sparkSVG(vals, color) {
-  const mn = Math.min(...vals), mx = Math.max(...vals);
-  const pts = vals.map((v, i) => `${(2 + (i * 116) / (vals.length - 1)).toFixed(1)},${(33 - ((v - mn) / (mx - mn || 1)) * 30).toFixed(1)}`).join(' ');
-  return `<svg width="120" height="36" viewBox="0 0 120 36" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 
 // 剛公布的大事：官方結果；沒有固定格式的（日銀、電價）或還沒整理到的，列新聞標題
@@ -105,8 +98,6 @@ async function renderDone(lastDay, impactHTML) {
 async function init() {
   const settings = await getSettings();
   document.documentElement.dataset.convention = settings.convention;
-  const cs = getComputedStyle(document.documentElement);
-  const UP = cs.getPropertyValue('--up').trim(), DOWN = cs.getPropertyValue('--down').trim();
   const ids = await getWatchlist();
   let info = {};
   try { info = await getStockInfo(); } catch (e) { /* 名稱用代號 */ }

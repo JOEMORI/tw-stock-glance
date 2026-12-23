@@ -31,13 +31,14 @@ await test('回檔到支撐、上方空間夠：狀態是「沒有明顯警訊�
   assert.match(c.why, /支撐/);
   assert.ok(c.price.stop < c.price.close && c.price.target > c.price.close);
   assert.ok(c.price.rr >= 1.5);
-  assert.match(c.how, /停損/);
   assert.equal(c.state, 'fit'); assert.equal(c.label, '沒有明顯警訊'); assert.match(c.ev, /沒有比同一天買其他股票好/);
 });
-await test('卡在壓力下方：先等，告訴你等回到哪', () => {
+await test('卡在壓力下方：先等；買點在收盤下方的支撐附近', () => {
   const c = entryCheck(mk(pull), goodCtx);
   assert.equal(c.key, 'wait');
-  assert.match(c.how, /回到 .* 附近/);
+  assert.ok(c.price.entry < c.price.close && c.price.entry === c.price.ideal);
+  const rr = c.items.find((x) => x.k === 'rr');
+  assert.doesNotMatch(rr.value + rr.why, /\d+\.\d/, '清單不寫倍數與價位，同一頁只有計畫那一組數字'); assert.match(rr.why, /回到買點/);
 });
 await test('帶量突破、上方沒有壓力：可以考慮', () => {
   const b = mk((i) => (i < 199 ? 104 + 4 * Math.sin(i / 6) + i * 0.005 : 111), (i) => (i < 199 ? 1000 : 2500));

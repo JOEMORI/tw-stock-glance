@@ -2,7 +2,8 @@
 import assert from 'node:assert';
 import { breadthSeries, regime, rsRanks, rotation, quadOf, upTo, journalItems } from '../lib/pulse.js';
 import { trackPlan, planEvents, holdingCheck, planStats, rawBars } from '../lib/tracking.js';
-import { buildBrief, regimeItems, rsItems, rotationItems } from '../lib/brief.js';
+import { buildBrief, mergeSame, regimeItems, rsItems, rotationItems } from '../lib/brief.js';
+import { fundItems } from '../lib/fund-signals.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -162,11 +163,23 @@ await test('大盤體質轉變、RS 跨門檻、題材換象限都會產生項�
   const on = { level: 'on', label: '偏積極', factor: 1, why: ['站上月線 70%'] };
   const off = { level: 'off', label: '偏保守', factor: 0.5, why: ['站上月線 30%'] };
   assert.ok(/轉為偏保守.*打 5 折/.test(regimeItems(off, on)[0].text));
-  assert.strictEqual(regimeItems(on, on)[0].pri, 5);
+  assert.deepStrictEqual([regimeItems(on, on), regimeItems(off, off), regimeItems(on, null)], [[], [], []]); // 沒有改變就不佔一行
   const it = rsItems(['1', '2'], { 1: { rs: 92, r60: 30 }, 2: { rs: 40 } }, { 1: { rs: 85 }, 2: { rs: 75 } }, (x) => 'S' + x);
   assert.strictEqual(it.length, 2);
   assert.ok(/S1 相對強度升到 92/.test(it[0].text) && /S2 相對強度從 75 掉到 40/.test(it[1].text));
   assert.strictEqual(rotationItems([{ name: 'AI', quad: 'lead', prevQuad: 'improve' }, { name: 'B', quad: 'lag', prevQuad: 'lag' }]).length, 1);
+  const two = rotationItems([{ name: 'AI', quad: 'lead', prevQuad: 'improve' }, { name: '航運', quad: 'improve', prevQuad: 'lag' }]);
+  assert.strictEqual(two.length, 1); assert.match(two[0].text, /AI.*、航運/);
+});
+await test('好幾檔是同一件事就合成一行，其他原因寫在名字後面；不同急迫度不混在一起', () => {
+  const one = (id, why, pri = 3, kind = '自選股') => ({ pri, kind, id, name: 'S' + id, text: `S${id}：${why.join('、')}`, reasons: why.map((g) => ({ g })) });
+  const m = mergeSame([one('1', ['跌破 20 日低點', '創 60 日新低']), one('2', ['創 60 日新低']), one('3', ['有新公告']), one('4', ['創 60 日新低'], 2), { pri: 1, kind: '持股', id: '5', text: 'x' }]);
+  assert.deepStrictEqual(m.map((x) => x.text), ['創 60 日新低：S1（跌破 20 日低點）、S2', 'S3：有新公告', 'S4：創 60 日新低', 'x']);
+  assert.deepStrictEqual(m[0].parts.map((p) => p.id), ['1', '2']); assert.strictEqual(m[0].id, undefined);
+  const b = buildBrief([1, 2, 3, 4, 5, 6].map((i) => one(String(i), ['波動'], 5, '波動')).concat(one('7', ['營收'], 4)));
+  assert.strictEqual(b.top[0].text, 'S7：營收'); assert.strictEqual(b.top.length + b.rest.length, 2);
+  const f = fundItems('1', '甲', [{ g: '營收年增連續為負', d: '2 個月', text: '營收', ev: 'e' }]).concat(fundItems('2', '乙', [{ g: '營收年增連續為負', d: '6 個月', text: '營收', ev: 'e' }]));
+  assert.strictEqual(mergeSame(f)[0].text, '營收年增連續為負：甲（2 個月）、乙（6 個月）');
 });
 
 console.log('成績單項目');

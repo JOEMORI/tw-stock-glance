@@ -54,7 +54,7 @@
     <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
     <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
-    <a href="intraday.html" data-page="intraday" title="盤中、隔日計畫、持股"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、計畫、持股</span></span></a>
   </nav>
 
 
@@ -153,22 +153,37 @@
           <div id="entryHead" class="entry-head"></div>
           <div class="entry-grid">
             <div id="entryChecks" class="entry-checks"></div>
-            <div class="entry-side"><div id="entryPrices" class="entry-prices"></div><div id="ladder" class="ladder"></div></div>
+            <div id="ladder" class="ladder"></div>
           </div>
-          <div id="entryRisk" class="entry-risk"></div>
+          <div id="planBox" class="plan-box" hidden>
+            <div class="row-between"><h3>隔日計畫</h3><span class="muted small">照上面的價位試算，不代表現在該買；資金與單筆上限在<a href="plan.html">計畫頁</a>設定</span></div>
+            <div id="planOut"></div>
+            <div class="track-act">
+              <form id="planForm" class="plan-form">
+                <span class="muted small">自己調整</span>
+                <label>買點 <select name="entry"><option value="check">體檢買點</option><option value="breakout">突破今日高點</option><option value="open">明日開盤</option><option value="price">自己填</option></select></label>
+                <label data-for="entryPrice" hidden>買價 <input name="entryPrice" type="number" step="0.01" inputmode="decimal"></label>
+                <label>停損 <select name="stop"><option value="check">體檢停損</option><option value="low">今日低點</option><option value="ma20">月線</option><option value="atr">平均波動倍數</option><option value="pct">固定百分比</option><option value="price">自己填</option></select></label>
+                <label data-for="stopVal" hidden>數值 <input name="stopVal" type="number" step="0.1" inputmode="decimal"></label>
+                <label>目標 <select name="targetR"><option value="check">體檢目標</option><option value="1">停損 1 倍</option><option value="1.5">停損 1.5 倍</option><option value="2">停損 2 倍</option><option value="3">停損 3 倍</option></select></label>
+                <label>最多抱 <input name="holdDays" type="number" min="1" max="20" value="20"> 天</label>
+                <button id="planReset" class="btn" type="button" hidden>恢復</button>
+              </form>
+              <button id="savePlan" class="btn" type="button" title="每天收盤自動檢查，買到、碰到停損或目標就通知你">加入追蹤</button>
+              <button id="goTM" class="btn" type="button" title="用這檔過去兩年的走勢，把這個計畫重播一萬次">時光機重播</button>
+            </div>
+            <span id="savePlanMsg" class="muted small" role="status"></span>
+            <div id="planTrack"></div>
+          </div>
           <div id="sigBox" class="sig-box"></div>
-          <details id="moreBox" class="more-box">
-            <summary>更多：接下來 5 天、多因子排名、價位提醒</summary>
-          <div id="fcBox"></div>
-        <form id="alertForm" class="alert-form">
-          <span class="muted small">價位提醒</span>
-          <label>收盤高於 <input id="alertAbove" type="number" step="0.01" min="0" inputmode="decimal"></label>
-          <label>收盤低於 <input id="alertBelow" type="number" step="0.01" min="0" inputmode="decimal"></label>
-          <button class="btn" type="submit">儲存</button>
-          <button id="alertClear" class="btn" type="button">清除</button>
-          <span id="alertMsg" class="muted small" role="status"></span>
-        </form>
-          </details>
+          <form id="alertForm" class="alert-form">
+            <span class="muted small">價位提醒</span>
+            <label>收盤高於 <input id="alertAbove" type="number" step="0.01" min="0" inputmode="decimal"></label>
+            <label>收盤低於 <input id="alertBelow" type="number" step="0.01" min="0" inputmode="decimal"></label>
+            <button class="btn" type="submit">儲存</button>
+            <button id="alertClear" class="btn" type="button">清除</button>
+            <span id="alertMsg" class="muted small" role="status"></span>
+          </form>
         </section>
       </section>
 
@@ -184,6 +199,7 @@
       <section class="card fund" id="secFund" data-tab="fund">
         <div class="row-between"><h3>基本面與估價</h3><span id="fundNote" class="muted small"></span></div>
         <p id="fundSum" class="fund-sum"></p>
+        <div id="condBox"></div>
         <div id="valPrice" class="val-price"></div>
         <div id="driverBox" class="val-price"></div>
         <div id="earnQ" class="val-price"></div>
@@ -266,29 +282,12 @@
         </div>
       </section>
 
-      <section class="card" id="secGroup" data-tab="rel" hidden>
-        <div class="row-between"><h3 id="grTitle">同一集團</h3><a id="grMore" class="small" href="radar.html">在市場頁看</a></div>
-        <div id="grBody"></div>
-      </section>
-
-      <section class="card" id="secChain" data-tab="rel">
-        <div class="row-between"><h3>產業鏈位置與同環節競爭力</h3><span id="chNote" class="muted small"></span></div>
-        <div id="chBody"><p class="empty">財報資料載入中</p></div>
-      </section>
-
       <section class="card" id="secPeers" data-tab="rel">
-        <div class="row-between">
-          <h3>同業比較</h3>
-          <div id="peerSort" class="seg" role="group" aria-label="同業排序"></div>
-        </div>
-        <span id="peerNote" class="muted small"></span>
-        <div class="table-box scroll-box">
-          <table class="tbl num">
-            <thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th><th>本益比</th><th title="最新一個月營收對去年同月">營收年增</th><th title="今年累計 EPS 對去年同期">EPS 年增</th><th>相關</th></tr></thead>
-            <tbody id="peers"></tbody>
-          </table>
-        </div>
-        
+        <div class="row-between"><h3>同業與集團</h3><div id="peerView" class="seg" role="group" aria-label="看哪些欄位"></div></div>
+        <div class="peer-pick"><div id="peerList" class="seg" role="group" aria-label="和誰比" hidden></div><select id="peerSeg" aria-label="哪一個環節" hidden></select></div>
+        <div id="peerSum"></div>
+        <div id="peerBox" class="table-box scroll-box" hidden><table id="peerTbl" class="tbl num"></table></div>
+        <p id="peerNote" class="muted small"></p>
       </section>
 
       <section class="card" id="secScore" data-tab="score">
@@ -305,6 +304,8 @@
           <p class="muted small">每天收盤自動記下當時出現的指標（技術、籌碼、營收、強度），之後看 1、5、20 個交易日後股價方向是否和指標相同（漲跌 0.3% 以內算沒方向）。5 日後達 20 次才給評語：55% 以上「可參考」、45% 以下「不準」，其餘「沒有方向」。「近 60 天」和全部期間差 15 個百分點以上會標出變好或變差。「兩年回測」是用本股歷史股價回推的參考值，只有技術訊號才有，今日訊號旁的「歷史 N% 準」就是這個數字。</p>
         </div>
         <div id="scorePred" hidden>
+          <div id="fcBox"></div>
+          <h4 class="r-sub">各模型的成績</h4>
           <p id="predNote" class="muted small"></p>
           <div class="tbl-wrap"><table class="tbl num score-tbl"><thead><tr><th class="l">模型</th><th>已對答案</th><th>等待中</th><th><span class="term" title="1 減 Brier ÷ 0.25。0 代表和永遠猜 50% 一樣，大於 0 才比擲硬幣準">方向技巧</span></th><th><span class="term" title="機率 60% 以上或 40% 以下的明確判斷，猜對方向的比例">明確判斷命中</span></th><th><span class="term" title="實際結果落在 50% 區間內的比例，應該接近 50%">50% 區間</span></th><th><span class="term" title="實際結果落在 80% 區間內的比例，應該接近 80%">80% 區間</span></th><th class="l">評語</th></tr></thead><tbody id="predBody"></tbody></table></div>
           <p class="muted small">每天收盤記下各模型對自選股與持股的預測，到期後（5 日；多因子 20 日）用實際還原收盤對答案。方向類滿 30 筆、技巧大於 0.02 才算「比擲硬幣準」，之後才會出現在「今天要看的三件事」。多因子比較 80 分以上與 20 分以下兩組的 20 日超額報酬。</p>

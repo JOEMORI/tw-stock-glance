@@ -3,7 +3,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { classify, parseBiz, parseChain, CATEGORIES, catRank, setBuiltin, builtinInfo, infoFromRow, fineAll } from '../lib/classify.js';
-import { peers } from '../lib/sectors.js';
+import { peerSet, peerRows } from '../lib/sectors.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -110,13 +110,14 @@ await test('同業比較：細分類有 3 檔以上就用細分類，不用官�
   const market = { dates: Array.from({ length: days }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`), inst: Array.from({ length: days }, () => ({})),
     prices: Array.from({ length: days }, (_, i) => Object.fromEntries(ids.map((id, k) => [id, [100 + i + k, 1000, 0.01 * ((i + k) % 3 - 1)]]))) };
   const fine = { 6743: '聲學', 2439: '聲學', 3311: '聲學', 2317: '電子代工', 2354: '機構件', 8467: '機構件' };
-  const p = peers(market, info, '6743', fine);
+  const peers = (id) => { const s = peerSet(market, info, id, fine); return { sources: s.sources, ...peerRows(market, info, id, s.ids, s.themed) }; };
+  const p = peers('6743');
   assert.ok(p.sources.includes('聲學') && !p.sources.includes('其他電子業'), p.sources.join());
   const got = p.rows.map((r) => r.id);
   for (const id of ['2439', '3311', '6743']) assert.ok(got.includes(id), id);
   for (const id of ['2354', '8467']) assert.ok(!got.includes(id), '不同細分類的不算同業：' + id);
   // 細分類不到 3 檔：退回官方產業別（「其他電子業」不足 5 檔時不成組，只剩自己）
-  const q = peers(market, info, '2317', fine);
+  const q = peers('2317');
   assert.ok(!q.sources.includes('電子代工'));
 });
 

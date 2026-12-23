@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>隔日計畫</title>
+<title>計畫與持股</title>
 <link rel="icon" href="icons/icon32.png">
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/dashboard.css">
@@ -14,8 +14,8 @@
 <div class="wrap">
   <header class="top">
     <div>
-      <span class="eyebrow">NEXT-DAY PLAN</span>
-      <h1>隔日計畫 <span id="asof" class="num"></span></h1>
+      <span class="eyebrow">PLANS &amp; HOLDINGS</span>
+      <h1>計畫與持股 <span id="asof" class="num"></span></h1>
     </div>
     <div class="top-right">
       <span id="status" role="status"></span>
@@ -29,8 +29,6 @@
       <details class="settings">
         <summary>設定</summary>
         <div class="settings-panel">
-          <label>掃描最低股價（元）<input id="setMinPrice" type="number" step="1" min="0"></label>
-          <label>掃描最低成交值（億元）<input id="setMinValue" type="number" step="0.5" min="0"></label>
           <label>可用資金（元）<input id="setCapital" type="number" step="10000" min="0"></label>
           <label>單筆最大虧損（元）<input id="setMaxLoss" type="number" step="1000" min="0"></label>
           <label>買賣單位
@@ -48,67 +46,11 @@
     <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
     <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
-    <a href="intraday.html" data-page="intraday" title="盤中、隔日計畫、持股" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、隔日計畫、持股</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、計畫、持股</span></span></a>
   </nav>
-  <nav class="subpages" aria-label="盤中・計畫"><a href="intraday.html">盤中即時</a><a href="plan.html" aria-current="page">隔日計畫・持股</a></nav>
+  <nav class="subpages" aria-label="盤中・計畫"><a href="intraday.html">盤中即時</a><a href="plan.html" aria-current="page">計畫與持股</a></nav>
 
   <div id="pulseBar" class="pulse-bar" hidden></div>
-
-  <section class="card" id="secMine">
-    <div class="row-between"><h2 class="sec-title">選一檔擬計畫</h2><span id="scanNote" class="muted small"></span></div>
-    <div id="mine" class="pills mine-pills" aria-label="自選股"></div>
-    <p class="muted small">點自選股，或用右上角查詢任何股票。想找新的股票，到<a href="radar.html#pick=scan">市場頁的型態掃描</a>。</p>
-  </section>
-
-  <div class="plan-layout">
-    <div class="plan-main">
-      <section class="card" id="secPlan">
-        <p id="planEmpty" class="empty">選好股票後，這裡會用進場體檢的同一組價位擬計畫。</p>
-        <div id="planBox" hidden>
-          <div class="row-between">
-            <div class="title-line">
-              <h2 id="pName"></h2>
-              <span id="pMeta" class="muted num"></span>
-              <span id="pClose" class="num"></span>
-            </div>
-            <a id="pDash" class="btn link-btn" href="dashboard.html">在收盤速覽看新聞、法人、公告 →</a>
-          </div>
-          <div id="pTags" class="tags"></div>
-          <div class="chart-wrap"><div id="pChart" class="chart plan-chart"></div></div>
-          <form id="planForm" class="plan-form">
-            <label>進場
-              <select name="entry">
-                <option value="check">跟進場體檢同一個買點</option>
-                <option value="breakout">突破今日高點 1 檔</option>
-                <option value="open">明日開盤買進</option>
-                <option value="price">自訂觸發價</option>
-              </select>
-            </label>
-            <label data-for="entry-price">觸發價 <input name="entryPrice" type="number" step="0.01" inputmode="decimal"></label>
-            <label>停損
-              <select name="stop">
-                <option value="check">跟進場體檢同一個停損</option>
-                <option value="low">今日低點下 1 檔</option>
-                <option value="atr">ATR 倍數</option>
-                <option value="pct">固定百分比</option>
-                <option value="ma20">月線下 1 檔</option>
-                <option value="price">自訂價格</option>
-              </select>
-            </label>
-            <label data-for="stop-val">數值 <input name="stopVal" type="number" step="0.1" inputmode="decimal"></label>
-            <label>目標 <select name="targetR"><option value="check">體檢目標價</option><option>1</option><option>1.5</option><option selected>2</option><option>3</option></select> R</label>
-            <label>最長持有 <input name="holdDays" type="number" min="1" max="20" value="5"> 天</label>
-          </form>
-          <div id="planOut"></div>
-          <div class="track-act">
-            <button id="savePlan" class="btn" type="button">加入追蹤</button>
-            <button id="goTM" class="btn" type="button">用時光機重播這個計畫 →</button>
-            <span id="savePlanMsg" class="muted small" role="status">加入後，每天收盤自動檢查有沒有觸發、碰到停損或目標，有變化就通知你。</span>
-          </div>
-        </div>
-      </section>
-    </div>
-  </div>
 
   <section class="card" id="secTrack">
     <div class="row-between">
@@ -116,10 +58,10 @@
       <span id="trackNote" class="muted small"></span>
     </div>
     <div id="trackEvents"></div>
-    <h3>追蹤中的計畫</h3>
+    <h3>追蹤中的計畫 <span class="muted small">在個股的「走勢與體檢」按「加入追蹤」</span></h3>
     <div class="tbl-wrap"><table class="tbl num">
-      <thead><tr><th class="l">股票</th><th>計畫日</th><th>進場</th><th>停損</th><th>目標</th><th class="l">狀態</th><th>目前 R</th><th class="l">說明</th><th></th></tr></thead>
-      <tbody id="planBody"><tr><td colspan="9" class="l empty">還沒有追蹤中的計畫。在上方擬好計畫後按「加入追蹤」。</td></tr></tbody>
+      <thead><tr><th class="l">股票</th><th>計畫日</th><th>買點</th><th>停損</th><th>目標</th><th class="l">狀態</th><th title="賺賠是停損距離的幾倍，+1 代表賺到一個停損距離">目前 R</th><th class="l">說明</th><th></th></tr></thead>
+      <tbody id="planBody"><tr><td colspan="9" class="l empty">讀取中</td></tr></tbody>
     </table></div>
     <p id="planStats" class="note"></p>
     <h3>持股</h3>
@@ -133,7 +75,7 @@
     </form>
     <div class="tbl-wrap"><table class="tbl num">
       <thead><tr><th class="l">股票</th><th>股數</th><th>成本</th><th>停損</th><th>收盤</th><th>損益</th><th>報酬</th><th class="l">今天的提醒</th><th></th></tr></thead>
-      <tbody id="holdBody"><tr><td colspan="9" class="l empty">還沒有持股。填入後，每天收盤會檢查停損、月線、外資連賣、新公告與營收轉弱。</td></tr></tbody>
+      <tbody id="holdBody"><tr><td colspan="9" class="l empty">讀取中</td></tr></tbody>
     </table></div>
     <p class="note">持股與計畫只存在這台電腦，不會跟著 Google 帳號同步。換電腦時，用收盤速覽設定裡的備份，勾選「連同持股與計畫」搬過去。損益以收盤價計算，未扣手續費與稅。</p>
   </section>
@@ -145,11 +87,10 @@
   </section>
 
   <footer class="foot">
-    改寫自 day-trader-skill（MIT，Jake Schincariol）。資料來源：證交所、櫃買中心、Yahoo 財經。K 線圖使用 TradingView Lightweight Charts。
+    計畫規則改寫自 day-trader-skill（MIT，Jake Schincariol）。資料來源：證交所、櫃買中心、Yahoo 財經。
     本頁只做計算，不會下單，也不構成投資建議。停損是計畫不是保證，跳空或跌停鎖死時成交價可能差很多。
   </footer>
 </div>
-<script src="vendor/lightweight-charts.standalone.production.js"></script>
 <script type="module" src="plan.js"></script>
 </body>
 </html>

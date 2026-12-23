@@ -1,12 +1,10 @@
-/* 持股風險、資料監控、規則回測、時光機：隔日計畫與收盤速覽共用 */
+/* 隔日計畫、持股風險、資料監控、規則回測、時光機：計畫頁與收盤速覽共用 */
 .r-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .r-form input { min-height: 36px; width: 13em; padding: 6px 10px; margin-left: 6px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; }
 .r-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin: 12px 0; }
 .r-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; }
 .r-item b { font-size: 20px; font-weight: 600; }
 .card .r-sub { margin: 20px 0 8px; font-size: 15px; font-weight: 700; }
-.r-list { margin: 8px 0; padding-left: 20px; }
-.r-list li { margin: 4px 0; }
 .r-warn { padding: 8px 12px; border-left: 3px solid var(--ma1); background: color-mix(in srgb, var(--ma1) 6%, transparent); margin: 12px 0; }
 .r-warn p { margin: 4px 0; }
 .r-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px 28px; }
@@ -36,3 +34,19 @@
 .tm-verdict { font-size: 20px; font-weight: 700; margin: 16px 0 2px; }
 .tm-fan { width: 100%; height: calc(240px * var(--scale, 1)); zoom: calc(1 / var(--scale, 1)); display: block; margin-top: 14px; }
 .tm-hist-wrap { max-height: 280px; overflow-y: auto; }
+
+/* 隔日計畫（個股頁）與新增持股（計畫頁）的表單 */
+.plan-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+.plan-form label { display: flex; gap: 6px; align-items: center; }
+.plan-form label[hidden] { display: none; }
+.plan-form select, .plan-form input { min-height: 34px; padding: 0 8px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; }
+.plan-form input[type=number] { width: 84px; }
+.plan-form input[name=holdDays] { width: 58px; }
+.track-act { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.plan-box { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plan-box[hidden] { display: none; }
+.plan-box .pcards { margin-top: 10px; }
+.plan-how { margin: 0; font-size: 15px; line-height: 1.7; }
+.plan-warn { margin: 10px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #B45309; }
+#planTrack p { margin: 0; }
+#savePlanMsg:empty, #planTrack:empty { display: none; }

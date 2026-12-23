@@ -42,13 +42,6 @@
 .tr-g { margin-top: 8px; }
 .tr-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; }
 .tr-st { color: #FFF; font-size: 12px; font-weight: 600; padding: 1px 8px; }
-.tr-sig { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
-.tr-s { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
-.tr-s i { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #B9B5AC; }
-.tr-s.on { color: var(--ink); font-weight: 600; }
-.tr-s.on i { background: #2F7D4F; border-color: #2F7D4F; }
-.tr-s small { color: var(--muted); font-weight: 400; margin-left: auto; }
-.tr-m { line-height: 1.7; }
 .tr-mv { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .linklike { font: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--pill); text-underline-offset: 3px; color: var(--ink); }
 /* 題材雷達精簡版 */
@@ -59,10 +52,7 @@
 .tr-on { display: flex; flex-wrap: wrap; gap: 6px; }
 .tr-on span { font-size: 13px; padding: 2px 8px; background: #EAF4EE; color: #1F5E3A; }
 .tr-on b { font-weight: 600; }
-.tr-ptt, .tr-pttd summary, .tr-mem summary { font-size: 13px; color: var(--muted); cursor: pointer; }
-.tr-ptt { text-decoration: none; }
-.tr-pttd ul { margin: 6px 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
-.tr-pttd > a { font-size: 13px; }
+.tr-mem summary { font-size: 13px; color: var(--muted); cursor: pointer; }
 .tr-mem div { font-size: 13px; line-height: 1.7; margin-top: 4px; }
 .tr-calm { margin-top: 12px; }
 .tr-calm summary { cursor: pointer; font-size: 14px; color: var(--muted); }
@@ -108,11 +98,6 @@
 .ww-v { margin-top: 10px; }
 
 /* 1.6 題材輪動 */
-.rot-q h3 { display: flex; align-items: baseline; gap: 8px; font-size: 15px; margin: 4px 0 6px; }
-.rot-q h3 i { width: 10px; height: 10px; display: inline-block; }
-.rot-q ul { list-style: none; margin: 0 0 14px; padding: 0; }
-.rot-q li { padding: 6px 0; border-top: 1px solid var(--line-soft); }
-.rot-q .tag { font-size: 12px; padding: 0 7px; }
 
 /* 題材輪動表（2.0 取代四象限圖） */
 .rot-tbl { min-width: 560px; margin-top: 4px; }
@@ -122,17 +107,6 @@
 .rot-gap { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--ma1); background: color-mix(in srgb, var(--ma1) 6%, transparent); line-height: 1.6; }
 .rot-gap .link-btn { background: none; border: 0; padding: 0; margin-left: 4px; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .tr-sub { margin: 16px 0 4px; font-size: 14px; }
-.scan-wrap { max-height: calc(100vh - 260px); overflow-y: auto; }
-.scan-tbl { min-width: 0; }
-.scan-tbl th { position: sticky; top: 0; background: var(--card); }
-.scan-tbl tbody tr { cursor: pointer; }
-.scan-tbl tbody tr:hover td { background: var(--hover); }
-.scan-tbl tbody tr.on td { background: var(--hover); }
-.scan-tbl td.l { white-space: normal; }
-.scan-tbl .sn { font-weight: 500; }
-.scan-tbl .tag { font-size: 12px; padding: 1px 8px; margin: 0 4px 3px 0; display: inline-block; white-space: nowrap; }
-.scan-tbl .muted { white-space: nowrap; }
-.scan-tbl .sn { color: var(--ink); }
 #secPick [data-pk-panel] { margin-top: 12px; }
 
 /* 大盤體質明細與資料品質 */
@@ -143,8 +117,6 @@
 .health-note.warn { padding: 8px 10px; border-left: 3px solid var(--ma1); background: color-mix(in srgb, var(--ma1) 6%, transparent); }
 
 /* 策略研究室 */
-.lab-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0; }
-.lab-form input { min-height: 36px; padding: 6px 10px; margin-left: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; width: 12em; }
 .lab-v { white-space: nowrap; }
 .lab-v.ok, .lab-v.bad { font-weight: 600; }
 

@@ -3,7 +3,7 @@ import { fetchWithTimeout } from './lib/net.js';
 initScale();
 // 情報雷達頁：全市場公告篩選、觀察清單、關鍵字、各類消息的事後影響
 import { getWatchlist, getObserve, setObserve, getKeywords, setKeywords, getSettings } from './lib/storage.js';
-import { getStockInfo, loadStock } from './lib/api.js';
+import { getStockInfo } from './lib/api.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { readMarket, ensureMarket } from './lib/market.js';
 import { loadForeignHolding } from './lib/qfii.js';
@@ -12,7 +12,7 @@ import { THEMES } from './lib/sectors.js';
 import { googleNews } from './lib/gnews.js';
 import { CATS, buildIntel, fetchInsider, impactText } from './lib/intel.js';
 import { $, esc, fmtP, sPct, tone, md, ymd } from './lib/format.js';
-import { loadThemes, stageHTML, moversHTML, clustersHTML, gapsHTML, validHTML, howHTML } from './lib/theme-ui.js';
+import { loadThemes, stageHTML, clustersHTML, gapsHTML, validHTML, howHTML } from './lib/theme-ui.js';
 import { THEME_DEFS } from './lib/themes.js';
 import { pttThemes } from './lib/ptt.js';
 import { whisperWatch } from './lib/whisper.js';
@@ -20,10 +20,7 @@ import { SKIP_INDUSTRY } from './lib/sectors.js';
 import { rotation, rsRanks, QUAD, quadOf, themeGaps } from './lib/pulse.js';
 import { loadBuiltin, fineAll } from './lib/classify.js';
 import { initSectorsUI } from './lib/sectors-ui.js';
-import { scanMarket } from './lib/nextday.js';
-import { scanRows, setupTags, SCAN_HEAD } from './lib/scan-ui.js';
-import { getModels, factorTrusted } from './lib/predict.js';
-import { pulseOf, breadthSeries, regime } from './lib/pulse.js';
+import { breadthSeries, regime } from './lib/pulse.js';
 import { breadthSummary, marketDataQuality } from './lib/market-health.js';
 import { scanAnomalies, marketDepth, KINDS } from './lib/anomaly.js';
 import { loadChains, spreadOf, SPREAD } from './lib/chain.js';
@@ -283,10 +280,7 @@ async function renderThemes() {
   const late = pipelineNotice(d.builtAt, lastReadyTime(), closedName);
   $('trNote').classList.toggle('late', !!late.level);
   $('trNote').textContent = `${late.level ? `已 ${late.behind} 個交易日沒更新・` : ''}資料日期 ${md(d.date)} · 更新於 ${new Date(d.builtAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
-  const themeOf = (id) => THEME_DEFS.find((t) => t.ids.includes(id))?.name;
-  const industryOf = (id) => (state.info[id]?.industries || []).find((c) => !SKIP_INDUSTRY.test(c));
   const open = [...$('trBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
-  $('pkMovers').innerHTML = moversHTML(d, state.info, trLink, themeOf, industryOf);
   $('trBody').innerHTML = tab === 'clusters' ? clustersHTML(d, state.info, trLink, gapsNow()) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
   $('trBody').querySelectorAll('details[data-key]').forEach((x) => { if (open.includes(x.dataset.key)) x.open = true; });
   if (tab === 'stage' && state.ptt === undefined) loadPtt();
@@ -664,11 +658,11 @@ async function init() {
   renderRotation();
   sectorsUI.render();
   renderThemes();
-  runScan();
+  if (!$('secPick').hidden) renderRevMomentum(); // 從連結直接開「選股」時，行情這時才讀到
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); runScan(); } }).catch(() => {});
+  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); if (!$('secPick').hidden) renderRevMomentum(); } }).catch(() => {});
 }
 init();
 
@@ -686,7 +680,7 @@ const sectorsUI = initSectorsUI({
   saveUi: (k, v) => { state.ui ||= {}; state.ui[k] = v; chrome.storage.local.set({ uiCollapsed: state.ui }).catch(() => {}); },
 });
 
-// ---------- 選股：強勢股篩選、型態掃描、今天可以注意、今日放量族群 ----------
+// ---------- 選股：營收動能、今天可以注意 ----------
 $('pickTabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pk]');
   if (!b) return;
@@ -694,41 +688,12 @@ $('pickTabs').addEventListener('click', (e) => {
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
   if (b.dataset.pk === 'rev') renderRevMomentum();
 });
-const scanS = { filter: null, sort: 'value', models: null, scan: null };
-getModels().then((m) => { scanS.models = m; runScan(); }).catch(() => {});
-async function runScan() {
-  if (!state.market?.dates?.length) return;
-  const { planSettings } = await chrome.storage.sync.get('planSettings').catch(() => ({}));
-  const ps = { minPrice: 10, minValueYi: 2, ...(planSettings || {}) };
-  scanS.scan = scanMarket(state.market, state.info, { minPrice: ps.minPrice, minValueYi: ps.minValueYi, extra: state.watch });
-  let pulse = null;
-  try { pulse = pulseOf(state.market, THEMES); } catch (e) { /* 資料不足 */ }
-  const fs = factorTrusted(scanS.models?.factor) ? scanS.models.factor.scores || {} : {};
-  for (const h of scanS.scan.hits) { h.rs = pulse?.rs?.[h.id]?.rs ?? null; h.fac = fs[h.id] ?? null; }
-  const c = scanS.scan.counts;
-  $('scanNote').textContent = `${scanS.scan.date}・${c.liquid} 檔成交值達標，${c.hits} 檔出現型態`;
-  renderScanTbl();
-}
-function renderScanTbl() {
-  const hits = (scanS.scan?.hits || []).filter((h) => !$('scanMine').checked || h.watch);
-  $('setupSeg').innerHTML = setupTags(hits, scanS.filter);
-  $('scanTbl').innerHTML = SCAN_HEAD + `<tbody id="scanBody">${scanRows(hits, { filter: scanS.filter, sort: scanS.sort, models: scanS.models })}</tbody>`;
-}
-$('setupSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; scanS.filter = scanS.filter === b.dataset.k ? null : b.dataset.k; renderScanTbl(); });
-$('scanMine').addEventListener('change', renderScanTbl);
-$('sortSeg').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-v]');
-  if (!b) return;
-  scanS.sort = b.dataset.v;
-  $('sortSeg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-  renderScanTbl();
-});
-$('scanTbl').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a')) location.href = 'plan.html#' + encodeURIComponent(tr.dataset.id); });
 // ---------- 分頁：大盤與異常、題材與產業、選股、公告 ----------
 function setMk(t) {
   document.querySelectorAll('[data-mk-panel]').forEach((p) => { p.hidden = p.dataset.mkPanel !== t; });
   document.querySelectorAll('#mkTabs [data-mk]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mk === t)));
   if (t === 'event') renderEvents();
+  if (t === 'pick') renderRevMomentum();
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
 }
 $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) { setMk(b.dataset.mk); history.replaceState(null, '', '#' + b.dataset.mk); } });
@@ -736,6 +701,6 @@ $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data
 const [hk, hv] = location.hash.slice(1).split('=');
 if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="chain"]').click(); }, 0); }
 else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="groups"]').click(); }, 0); }
-else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { setMk('pick'); $('pickTabs').querySelector(`[data-pk="${['strong', 'rev', 'scan', 'ww', 'movers'].includes(hv) ? hv : 'scan'}"]`).click(); }, 0);
+else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { setMk('pick'); $('pickTabs').querySelector(`[data-pk="${hv === 'ww' ? 'ww' : 'rev'}"]`).click(); }, 0); // 4.9 拿掉的選股方式，舊連結一律開營收動能
 else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
 else if (['market', 'theme', 'news', 'event'].includes(hk)) setTimeout(() => { setMk(hk); if (hk === 'theme' && hv === 'rotation') $('trTabs').querySelector('[data-tr="rotation"]').click(); }, 0);

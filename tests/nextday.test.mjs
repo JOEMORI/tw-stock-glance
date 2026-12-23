@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { tickSize, roundTick, addTicks, limits, fee, tax, sizePosition } from '../lib/twrules.js';
-import { findSetups, closesFromMarket, scanMarket, makePlan, defaultStop, MIN_BARS } from '../lib/nextday.js';
+import { findSetups, makePlan, defaultStop, entryText, MIN_BARS } from '../lib/nextday.js';
 import { runPlan, makeBar, simulate, history, rng } from '../lib/timemachine.js';
 import { priceCheck } from '../lib/entry.js';
 
@@ -57,7 +57,7 @@ test('部位試算：整張超過上限會說明，零股可算', () => {
   assert.ok(big.shares % 1000 === 0 && big.shares > 0 && big.lossAtStop <= 10000);
 });
 
-console.log('型態與掃描');
+console.log('型態');
 test('20 日新高突破', () => {
   const c = Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i) * 2); c.push(110);
   assert.ok(findSetups(c).tags.includes('breakout_20d'));
@@ -73,35 +73,6 @@ test('超賣與超賣反彈', () => {
   assert.ok(findSetups(c).tags.includes('oversold'));
   assert.ok(findSetups(c.concat([c.at(-1) + 0.5])).tags.includes('oversold_bounce'));
 });
-// 假的全市場行情：A 檔有一天除息（報酬記 0、收盤掉 5 元），B 檔成交值太低
-function fakeMarket() {
-  const dates = [], prices = [];
-  for (let i = 0; i < 40; i++) {
-    dates.push(day(i));
-    const a = 100 + i * 0.1 - (i >= 20 ? 5 : 0);
-    const prevA = 100 + (i - 1) * 0.1 - (i - 1 >= 20 ? 5 : 0);
-    const retA = i === 20 ? 0 : i ? a / prevA - 1 : 0;
-    const p = { 1101: [Math.round(a * 100) / 100, 5000, retA], 9999: [20, 10, 0] };
-    if (i === 39) p[1101] = [112, 6000, 112 / prevA - 1];   // 今天大漲創新高
-    prices.push(p);
-  }
-  return { dates, prices };
-}
-test('用當日報酬重建收盤，除息缺口不會變成大跌', () => {
-  const s = closesFromMarket(fakeMarket(), '1101');
-  assert.strictEqual(s.closes.length, 40);
-  assert.strictEqual(s.closes.at(-1), 112);
-  assert.ok(Math.abs(s.closes[20] - s.closes[19]) < 0.5, '除息日不應出現 5 元缺口');
-});
-test('全市場掃描：成交值篩選、自選股強制列入、名稱與市場別', () => {
-  const info = { 1101: { name: '台泥', type: 'twse', industries: ['水泥工業'] }, 9999: { name: '假股', type: 'tpex' } };
-  const r = scanMarket(fakeMarket(), info, { minValueYi: 2 });
-  assert.deepStrictEqual(r.hits.map((h) => h.id), ['1101']);
-  assert.strictEqual(r.hits[0].market, '上市');
-  assert.ok(r.hits[0].setups.includes('breakout_20d'));
-  const r2 = scanMarket(fakeMarket(), info, { minValueYi: 2, extra: ['9999'] });
-  assert.ok(r2.hits.find((h) => h.id === '9999' && h.watch));
-});
 
 console.log('隔日計畫');
 const base = candles(Array.from({ length: 60 }, (_, i) => 100 + i * 0.2));
@@ -116,6 +87,14 @@ test('預設：突破今日高點 1 檔、停損今日低點下 1 檔、2R', () 
 test('進場價高於明日漲停會被拒絕；停損太窄會被拒絕', () => {
   assert.ok(/漲停/.test(makePlan(base, { entry: 'price:200' }).errors[0]));
   assert.strictEqual(makePlan(base, { stop: 'pct:0.2' }).ok, false);
+});
+test('自己填買價：比收盤低就是掛限價等拉回，比收盤高才是漲到才買；說明和實際成交規則一致', () => {
+  const c = base.at(-1).close, lo = makePlan(base, { entry: 'price:' + (c - 2), stop: 'pct:5' }), hi = makePlan(base, { entry: 'price:' + (c + 2), stop: 'pct:5' });
+  assert.strictEqual(lo.entryMode, 'limit'); assert.strictEqual(hi.entryMode, 'breakout');
+  assert.match(entryText(lo), /掛限價/); assert.match(entryText(hi), /漲到/);
+  const day1 = [{ open: c, high: c + 1, low: c - 1, close: c }]; // 隔天在兩個價位之間：都不會成交
+  assert.strictEqual(runPlan(lo, day1).outcome, 'no_entry'); assert.strictEqual(runPlan(hi, day1).outcome, 'no_entry');
+  assert.match(entryText({ entryMode: 'limit', entry: 98 }), /98/); // 追蹤中的計畫沒有存買法，也寫得出來
 });
 test('超賣型態預設 ATR 停損；空白數值給清楚的錯誤', () => {
   assert.strictEqual(defaultStop(['oversold']), 'atr:1.5');

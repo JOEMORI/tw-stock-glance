@@ -226,7 +226,7 @@ async function dailyRefresh() {
     items.push(...rsItems(ids, pulse.rs, pulse.rsPrev, nameOf));
     items.push(...rotationItems(pulse.rotation));
   }
-  for (const f of flagged) items.push({ pri: f.alert ? 2 : 3, kind: '自選股', id: f.id, text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}` });
+  for (const f of flagged) items.push({ pri: f.alert ? 2 : 3, kind: '自選股', id: f.id, name: nameOf(f.id), text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}`, reasons: f.signals.slice(0, 2).map((g) => ({ g })) });
   const brief = buildBrief(items);
   // 計畫與持股是你自己設的，不管通知開關都發；其他只在開啟通知時發
   const urgent = track.events.some((x) => x.pri <= 3) || fund.some((x) => x.fresh && x.pri === 1);

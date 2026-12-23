@@ -200,7 +200,8 @@ await test('總評、成績單鍵、三件事', () => {
   assert.deepEqual(chipJournal(sig), { tuyang: 1, conc: 1 });
   for (const k of Object.keys(CHIP_JKEYS)) assert.ok(JKEYS[k], '成績單少了 ' + k);
   const it = chipBriefItems('2330', '台積電', [{ t: '價跌資增', d: -1, key: 'mDiv', kind: 'event' }], { holding: true });
-  assert.equal(it[0].pri, 2);
+  assert.equal(it[0].pri, 3);
+  assert.equal(chipBriefItems('2330', '台積電', [{ t: '價跌資增', d: -1, key: 'mDiv', kind: 'event' }])[0].pri, 5); // 沒有足夠歷史可以驗證，只當背景資訊
   assert.deepEqual(chipBriefItems('2330', '台積電', sig.slice(2)), []);
 });
 
