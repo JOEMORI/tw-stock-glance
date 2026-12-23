@@ -57,15 +57,16 @@ await test('下跌趨勢：標示狀態，並寫明約一半的股票其實表�
   const c = entryCheck(mk((i) => 200 - i * 0.5), {});
   assert.equal(c.key, 'no'); assert.equal(c.state, 'down'); assert.match(c.ev, /一半/);
 });
-await test('價格面可以，但籌碼或大盤不理想：降為先等', () => {
-  const c = entryCheck(mk(pull).slice(0, 195), { ...goodCtx, regime: { level: 'off', label: '偏保守' } });
+await test('價格面可以，但走勢太弱：降為先等；大盤偏保守只提醒，不降級也不打折', () => {
+  const c = entryCheck(mk(pull).slice(0, 195), { ...goodCtx, rs: 20 });
   assert.equal(c.key, 'wait');
-  assert.match(c.why, /大盤/);
-  assert.equal(c.factor, 0.5);
+  assert.match(c.why, /相對強度/);
+  const d = entryCheck(mk(pull).slice(0, 195), { ...goodCtx, regime: { level: 'off', label: '偏保守' } }), m = d.items.find((x) => x.k === 'market');
+  assert.equal(d.key, 'go'); assert.equal(m.status, 'warn'); assert.doesNotMatch(m.why, /折/); assert.equal(d.factor, undefined);
 });
 await test('三項以上不理想：先別進', () => {
   const b = mk((i) => (i < 190 ? 100 + i * 0.1 : 119 + (i - 189) * 2.5));
-  const c = entryCheck(b, { rs: 20, regime: { level: 'off', label: '偏保守' }, chips: { score: -3, label: '籌碼偏空', up: [], dn: [{ t: 'x' }] } });
+  const c = entryCheck(b, { rs: 20, fund: { status: 'bad', value: '衰退', why: 'x' }, chips: { score: -3, label: '籌碼偏空', up: [], dn: [{ t: 'x' }] } });
   assert.equal(c.key, 'no');
 });
 

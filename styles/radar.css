@@ -21,9 +21,6 @@
 .intel details { font-size: 13px; }
 .intel details pre { white-space: pre-wrap; font: inherit; color: var(--muted); margin: 6px 0 0; max-height: 280px; overflow: auto; }
 .intel .react { font-size: 12px; color: var(--muted); }
-.cat-seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
-.cat-seg button { font: inherit; font-size: 14px; padding: 6px 12px; border: 1px solid var(--pill); background: var(--card); cursor: pointer; }
-.cat-seg button[aria-pressed='true'] { background: var(--ink); color: #FFF; border-color: var(--ink); }
 .obs { list-style: none; margin: 8px 0 0; padding: 0; }
 .obs li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line-soft); font-size: 14px; }
 .obs .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
@@ -180,3 +177,34 @@
 .ev-title { max-width: 420px; white-space: normal; }
 .ev-tpl tbody tr { cursor: pointer; }
 @media (max-width: 760px) { .ev-sides { grid-template-columns: 1fr; } .ev-tag { margin-left: 0; } }
+
+/* 選股台 */
+#secPick .sub-title { margin: 20px 0 8px; }
+.pk-why { margin: 0 0 10px; }
+.pk-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px 12px; }
+@media (max-width: 560px) { .pk-form { grid-template-columns: 1fr 1fr; } .pk-form select { padding: 0 4px; font-size: 13px; } }
+.pk-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.pk-form select { min-height: 38px; padding: 0 8px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; }
+.pk-form select.on { border-color: var(--ink); font-weight: 600; }
+.pk-verdict { border-left: 4px solid var(--ink); background: var(--ground); padding: 10px 14px; line-height: 1.7; }
+.pk-verdict p { margin: 0; }
+.pk-verdict .note { font-size: 13px; }
+.pk-verdict .bad { color: var(--ma1); }
+.pk-chart { position: relative; min-height: 250px; }
+.pk-chart svg { display: block; overflow: visible; }
+.pk-g { stroke: var(--line); stroke-width: 1; }
+.pk-g.one { stroke: var(--pill); }
+.pk-a { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pk-e { fill: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pk-l { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.pk-l.list { stroke: var(--ma2); stroke-width: 2.5; } .pk-l.etf { stroke: var(--ma1); } .pk-l.avg { stroke: #8E8A80; }
+.pk-k.list { fill: var(--ma2); } .pk-k.etf { fill: var(--ma1); } .pk-k.avg { fill: #8E8A80; }
+.pk-hit { fill: transparent; }
+.pk-h line { stroke: var(--muted); stroke-width: 1; }
+.pk-h circle { stroke: var(--card); stroke-width: 2; } .pk-h .list { fill: var(--ma2); } .pk-h .etf { fill: var(--ma1); } .pk-h .avg { fill: #8E8A80; }
+.pk-tip { position: absolute; top: 14px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font-size: 13px; pointer-events: none; white-space: nowrap; }
+.pk-tip i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: 4px; }
+.pk-tip .list { background: var(--ma2); } .pk-tip .etf { background: var(--ma1); } .pk-tip .avg { background: #8E8A80; }
+.pk-y { min-width: 640px; }
+.pk-lh { margin-top: 8px; align-items: center; }
+.pk-how { margin: 14px 0 0; padding-left: 18px; line-height: 1.7; }

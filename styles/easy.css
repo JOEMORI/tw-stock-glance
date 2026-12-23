@@ -1,0 +1,47 @@
+/* 大字版：字大、一欄到底、按鈕好按 */
+body { font-size: 20px; line-height: 1.65; }
+.ez { max-width: 880px; margin: 0 auto; padding: 24px 20px 60px; }
+.ez-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 3px solid var(--ink); }
+.ez h1 { margin: 0; font-size: 32px; line-height: 1.3; }
+.ez h1 span { font-size: 20px; font-weight: 400; color: var(--muted); }
+.ez-act { display: flex; flex-wrap: wrap; gap: 10px; }
+.ez-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 22px; border: 2px solid var(--ink); background: var(--card); color: var(--ink); font-size: 20px; font-weight: 600; text-decoration: none; }
+.ez-btn:hover { background: var(--hover); color: var(--ink); }
+.ez-btn.main { background: var(--ink); color: #FFF; }
+.ez-btn.main:hover { background: #3A3A3A; }
+.ez-status { margin: 14px 0 0; color: var(--muted); }
+.ez-status:empty { display: none; }
+.ez-sum { margin: 20px 0; padding: 18px 22px; background: var(--card); border-left: 8px solid var(--ink); font-size: 24px; }
+.ez-sum:empty { display: none; }
+.ez-sum p { margin: 0; }
+.ez-list { display: flex; flex-direction: column; gap: 16px; }
+.ez-card { padding: 18px 22px; background: var(--card); border: 2px solid var(--line); }
+.ez-card.hot { border-left: 8px solid var(--warn); padding-left: 16px; }
+.ez-card.on { border-color: var(--ma2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ma2) 25%, transparent); }
+.ez-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; }
+.ez-h h2 { margin: 0; font-size: 30px; line-height: 1.3; }
+.ez-h h2 small { font-size: 18px; font-weight: 400; color: var(--muted); }
+.ez-h h2 em { margin-left: 8px; padding: 2px 10px; border: 1px solid var(--ink); font-size: 16px; font-style: normal; vertical-align: 5px; }
+.ez-px { font-size: 30px; font-weight: 700; }
+.ez-card p { margin: 6px 0 0; }
+.ez-warn { margin: 10px 0 0; padding: 0; list-style: none; }
+.ez-warn li { padding: 6px 0 6px 34px; position: relative; font-weight: 600; }
+.ez-warn li::before { content: '!'; position: absolute; left: 0; top: 9px; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: var(--warn); color: #FFF; font-size: 17px; }
+.ez-card .ez-odds { color: var(--muted); font-size: 18px; }
+.ez-foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.ez-foot .ez-btn { min-height: 46px; padding: 0 18px; border-width: 1px; font-size: 18px; }
+.ez-set { margin-top: 32px; padding: 18px 22px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.ez-set label { display: flex; align-items: center; gap: 12px; }
+.ez-set input { width: 24px; height: 24px; flex: none; }
+.ez-set p { margin: 0; font-size: 17px; }
+.ez-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ez-rate > div { display: inline-flex; }
+.ez-rate button { min-width: 64px; min-height: 46px; border: 1px solid var(--pill); background: var(--card); font-size: 18px; }
+.ez-rate button + button { border-left: 0; }
+.ez-rate button[aria-pressed='true'] { background: var(--ink); color: #FFF; }
+.upd-bar { margin-top: 18px; padding: 14px 20px; }
+.upd-bar .btn { min-height: 52px; padding: 0 22px; border: 2px solid var(--ink); background: var(--card); color: var(--ink); font-weight: 600; }
+.upd-bar .btn.main { background: var(--ink); color: #FFF; }
+.upd-bar .btn:disabled { opacity: .5; }
+.upd-bar .small { font-size: 17px; }
+@media print { .ez-act, .ez-foot, .ez-set { display: none; } }

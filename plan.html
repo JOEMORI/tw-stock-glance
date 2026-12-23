@@ -36,7 +36,6 @@
           </label>
           <label>手續費折數（例如 6 折填 0.6）<input id="setDiscount" type="number" step="0.05" min="0.1" max="1"></label>
           <label>最低手續費（元）<input id="setMinFee" type="number" step="1" min="0"></label>
-          <label class="check"><input id="setByRegime" type="checkbox"> 依大盤體質調整建議部位（中性 75%、偏保守 50%）</label>
           <button id="saveSettings" class="btn" type="button">儲存設定</button>
         </div>
       </details>
@@ -74,8 +73,8 @@
       <span id="holdMsg" class="muted small" role="status"></span>
     </form>
     <div class="tbl-wrap"><table class="tbl num">
-      <thead><tr><th class="l">股票</th><th>股數</th><th>成本</th><th>停損</th><th>收盤</th><th>損益</th><th>報酬</th><th class="l">今天的提醒</th><th></th></tr></thead>
-      <tbody id="holdBody"><tr><td colspan="9" class="l empty">讀取中</td></tr></tbody>
+      <thead><tr><th class="l">股票</th><th>股數</th><th>成本</th><th>停損</th><th>收盤</th><th>損益</th><th>報酬</th><th title="近 60 個交易日的漲跌，括號是同一段時間的 0050（含息）">近 60 日（0050）</th><th title="過去條件差不多的股票，60 個交易日內收盤曾經漲超過、跌超過兩成的比例">漲兩成／跌兩成機會</th><th class="l">今天的提醒</th><th></th></tr></thead>
+      <tbody id="holdBody"><tr><td colspan="11" class="l empty">讀取中</td></tr></tbody>
     </table></div>
     <p class="note">持股與計畫只存在這台電腦，不會跟著 Google 帳號同步。換電腦時，用收盤速覽設定裡的備份，勾選「連同持股與計畫」搬過去。損益以收盤價計算，未扣手續費與稅。</p>
   </section>

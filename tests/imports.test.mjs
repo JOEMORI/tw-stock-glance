@@ -26,7 +26,7 @@ test('匯入的檔案和名稱都存在', () => {
   assert.ok(n > 500, `只檢查到 ${n} 個`); assert.deepEqual(bad, []);
 });
 test('頁面用 $(…) 取的元素，網頁裡都有', () => {
-  const pages = { 'dashboard.html': ['dashboard.js', 'lib/peers-ui.js'], 'radar.html': ['radar.js', 'lib/sectors-ui.js'], 'weekly.html': ['weekly.js'], 'intraday.html': ['intraday.js'], 'plan.html': ['plan.js'] };
+  const pages = { 'dashboard.html': ['dashboard.js', 'lib/peers-ui.js'], 'radar.html': ['radar.js', 'lib/sectors-ui.js', 'lib/pick-ui.js'], 'easy.html': ['easy.js'], 'weekly.html': ['weekly.js'], 'intraday.html': ['intraday.js'], 'plan.html': ['plan.js'] };
   for (const [page, files] of Object.entries(pages)) {
     const html = fs.readFileSync(path.join(root, page), 'utf8'), js = files.map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
     const made = new Set([...js.matchAll(/id="([\w-]+)"/g)].map((m) => m[1])); // 程式自己產生的元素

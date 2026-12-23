@@ -8,7 +8,7 @@ const good = (skill = 0.08, p = 0.75) => ({
 assert.ok(calibrateProbability(0.8, { buckets: [null, null, { n: 10, y: 0.8 }] }) < 0.8);
 assert.equal(calibrateProbability(0.9, { buckets: [] }), null);
 
-const forecast = ensembleForecast({ analog: { pUp: 0.8 }, kronos: { pUp: 0.7 }, base: { pUp: 0.99 }, factor: { score: 99 } }, {
+const forecast = ensembleForecast({ analog: { pUp: 0.8 }, kronos: { pUp: 0.7 }, base: { pUp: 0.99 } }, {
   analog: good(0.10, 0.8), kronos: good(0.05, 0.7),
 });
 assert.equal(forecast.status, 'consensus');

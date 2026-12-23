@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { breadthSeries, regime, rsRanks, rotation, quadOf, upTo, journalItems } from '../lib/pulse.js';
 import { trackPlan, planEvents, holdingCheck, planStats, rawBars } from '../lib/tracking.js';
-import { buildBrief, mergeSame, regimeItems, rsItems, rotationItems } from '../lib/brief.js';
+import { buildBrief, mergeSame, rsItems, weakItems, rotationItems } from '../lib/brief.js';
 import { fundItems } from '../lib/fund-signals.js';
 
 let passed = 0, failed = 0;
@@ -38,12 +38,12 @@ await test('全面上漲：站上月線比例高、新高多、判定偏積極',
   const t = bs.at(-1);
   assert.ok(t.above > 90 && t.nh > 50 && t.nl === 0, JSON.stringify(t));
   const r = regime(bs);
-  assert.strictEqual(r.level, 'on'); assert.strictEqual(r.factor, 1);
+  assert.strictEqual(r.level, 'on');
 });
-await test('全面下跌：判定偏保守，部位打 5 折', () => {
+await test('全面下跌：判定偏保守，但不拿來調整部位', () => {
   const m = market(61, IDS, (id, t) => (t > 40 ? -0.01 : 0.002));
   const r = regime(breadthSeries(m));
-  assert.strictEqual(r.level, 'off'); assert.strictEqual(r.factor, 0.5);
+  assert.strictEqual(r.level, 'off'); assert.strictEqual(r.factor, undefined);
   assert.ok(r.why.some((w) => /新低/.test(w)));
 });
 await test('權證與 ETF 不列入', () => {
@@ -159,17 +159,22 @@ await test('其他股票沒有事項時，同一檔的重要事項優先於背�
 await test('只有背景資訊時也補滿', () => {
   assert.strictEqual(buildBrief([{ pri: 5, text: 'x' }]).top.length, 1);
 });
-await test('大盤體質轉變、RS 跨門檻、題材換象限都會產生項目', () => {
-  const on = { level: 'on', label: '偏積極', factor: 1, why: ['站上月線 70%'] };
-  const off = { level: 'off', label: '偏保守', factor: 0.5, why: ['站上月線 30%'] };
-  assert.ok(/轉為偏保守.*打 5 折/.test(regimeItems(off, on)[0].text));
-  assert.deepStrictEqual([regimeItems(on, on), regimeItems(off, off), regimeItems(on, null)], [[], [], []]); // 沒有改變就不佔一行
+await test('RS 跨門檻、題材換象限都會產生項目', () => {
   const it = rsItems(['1', '2'], { 1: { rs: 92, r60: 30 }, 2: { rs: 40 } }, { 1: { rs: 85 }, 2: { rs: 75 } }, (x) => 'S' + x);
   assert.strictEqual(it.length, 2);
-  assert.ok(/S1 相對強度升到 92/.test(it[0].text) && /S2 相對強度從 75 掉到 40/.test(it[1].text));
+  assert.ok(/S1 走勢進到全市場前 10%（相對強度 92）/.test(it[0].text) && /S2 相對強度從 75 掉到 40/.test(it[1].text));
   assert.strictEqual(rotationItems([{ name: 'AI', quad: 'lead', prevQuad: 'improve' }, { name: 'B', quad: 'lag', prevQuad: 'lag' }]).length, 1);
   const two = rotationItems([{ name: 'AI', quad: 'lead', prevQuad: 'improve' }, { name: '航運', quad: 'improve', prevQuad: 'lag' }]);
   assert.strictEqual(two.length, 1); assert.match(two[0].text, /AI.*、航運/);
+});
+await test('走勢掉到全市場最弱的 10%：剛掉進去排前面、持股更前面，過幾天往後排，回到 20 以上才解除', () => {
+  const now = { 1: { rs: 7, r60: -25, liquid: true }, 2: { rs: 9, r60: -20, liquid: true }, 3: { rs: 5, r60: -30, liquid: false }, 4: { rs: 60, liquid: true } }, seen = {}, opt = { held: new Set(['1']), nameOf: (x) => 'S' + x };
+  const a = weakItems(['1', '2', '3', '4'], now, seen, '2026-12-14', opt);
+  assert.deepStrictEqual(a.map((x) => [x.id, x.pri, x.kind]), [['1', 1, '持股'], ['2', 2, '自選股']]); assert.match(a[0].text, /最弱的 10%/); assert.match(a[0].title, /3\.9%/);
+  assert.deepStrictEqual(weakItems(['1', '2'], now, seen, '2026-12-22', opt).map((x) => x.pri), [4, 4]);
+  assert.strictEqual(weakItems(['1'], { 1: { rs: 15, r60: -10, liquid: true } }, seen, '2026-12-23', opt).length, 0); assert.ok(seen['1']); // 在門檻附近來回，不算解除
+  weakItems(['1'], { 1: { rs: 25, r60: 0, liquid: true } }, seen, '2026-12-24', opt); assert.ok(!seen['1']);
+  assert.strictEqual(weakItems(['1'], now, seen, '2026-12-25', opt)[0].pri, 1);
 });
 await test('好幾檔是同一件事就合成一行，其他原因寫在名字後面；不同急迫度不混在一起', () => {
   const one = (id, why, pri = 3, kind = '自選股') => ({ pri, kind, id, name: 'S' + id, text: `S${id}：${why.join('、')}`, reasons: why.map((g) => ({ g })) });

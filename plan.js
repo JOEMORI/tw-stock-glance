@@ -18,6 +18,7 @@ import { pulseOf } from './lib/pulse.js';
 import { THEMES } from './lib/sectors.js';
 import { removePlan, getHoldings, setHoldings, getPlanLog, evaluateAll, planStats, PLAN_STATE, CLOSED } from './lib/tracking.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
+import { loadEtf, etfChange, stockChange, todayOdds } from './lib/lab-data.js';
 
 const isStockId = (s) => /^\d{4,6}[A-Z]?$/.test(s || '');
 const stockUrl = (id) => 'dashboard.html#' + encodeURIComponent(id);
@@ -26,21 +27,20 @@ const old = decodeURIComponent(location.hash.slice(1));
 if (isStockId(old)) location.replace(stockUrl(old));
 
 const S = { ps: { ...PLAN_SETTINGS }, info: {}, watch: [], market: null, detail: null, pulse: null };
-// 大盤體質調整後的單筆最大虧損
-const regimeFactor = () => (S.ps.byRegime && S.pulse?.regime ? S.pulse.regime.factor : 1);
 const setStatus = (t, err = false) => { $('status').textContent = t || ''; $('status').classList.toggle('err', err); };
 
 // ---------------------------------------------------------------- 設定
 async function loadPS() {
   try { const { planSettings } = await chrome.storage.sync.get('planSettings'); S.ps = { ...PLAN_SETTINGS, ...(planSettings || {}) }; } catch (e) { /* 用預設 */ }
 }
-const FIELDS = { setCapital: 'capital', setMaxLoss: 'maxLoss', setLot: 'lotMode', setDiscount: 'discount', setMinFee: 'minFee', setByRegime: 'byRegime' };
+const FIELDS = { setCapital: 'capital', setMaxLoss: 'maxLoss', setLot: 'lotMode', setDiscount: 'discount', setMinFee: 'minFee' };
 document.querySelector('.settings').addEventListener('toggle', (e) => {
   if (!e.target.open) return;
-  for (const [el, k] of Object.entries(FIELDS)) { if (k === 'byRegime') $(el).checked = !!S.ps[k]; else $(el).value = S.ps[k]; }
+  for (const [el, k] of Object.entries(FIELDS)) $(el).value = S.ps[k];
 });
 $('saveSettings').addEventListener('click', async () => {
-  for (const [el, k] of Object.entries(FIELDS)) S.ps[k] = k === 'lotMode' ? $(el).value : k === 'byRegime' ? $(el).checked : Number($(el).value);
+  for (const [el, k] of Object.entries(FIELDS)) S.ps[k] = k === 'lotMode' ? $(el).value : Number($(el).value);
+  delete S.ps.byRegime; // 5.0 以前的設定
   await chrome.storage.sync.set({ planSettings: S.ps });
   document.querySelector('.settings').open = false;
   renderPulse();
@@ -55,11 +55,10 @@ function renderPulse() {
   if (!r) { el.hidden = true; return; }
   el.hidden = false;
   const bs = S.pulse.breadth.slice(-30);
-  const f = regimeFactor();
   el.innerHTML = `<div class="pb-l"><span class="eyebrow">大盤體質 ${esc(r.date)}</span><b class="pb-lv ${r.tone}">${esc(r.label)}</b></div>
     <ul class="pb-why">${r.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
     <div class="pb-r"><canvas id="pbSpark" class="pb-spark" aria-label="站上月線比例近 30 日"></canvas><span class="muted small">站上月線比例，近 ${bs.length} 日</span></div>
-    <div class="pb-f"><span class="muted small">建議部位</span><b>${S.ps.byRegime ? (f === 1 ? '正常' : `打 ${f * 10} 折`) : '不調整'}</b><span class="muted small">${S.ps.byRegime ? '可在設定關閉' : '設定裡已關閉'}</span></div>`;
+<p class="pb-f muted small">只是描述現在，不用來調整部位：2019 年以來，偏保守之後 60 個交易日全市場平均漲 6.1%，其他時候約 3.5%，差別只在波動比較大。</p>`;
   drawSpark($('pbSpark'), bs.map((x) => x.above));
 }
 function drawSpark(cv, vals) {
@@ -126,7 +125,19 @@ async function loadTrackNow() {
     return;
   }
   const log = await getPlanLog();
+  S.res = res;
   renderTrack(res, log);
+}
+
+// 每檔持股和 0050 比、以及勝算（lib/lab-data.js）。行情到了才算，先畫出其他欄位
+const cmpCells = (id) => {
+  const a = stockChange(S.market, id, 60), b = etfChange(S.etf, 60, S.market?.dates?.at(-1)), o = S.odds?.[id], p = (x) => `${Math.round(x * 100)}%`;
+  return `<td>${a == null ? '–' : `<span class="${tone(a)}">${sPct(a, 1)}</span>${b == null ? '' : `<span class="muted">（${sPct(b, 1)}）</span>`}`}</td><td>${o ? `<span class="up">${p(o.up)}</span>／<span class="down">${p(o.dn)}</span>` : '–'}</td>`;
+};
+async function loadCompare() {
+  if (!S.market?.dates?.length) return;
+  try { [S.etf, S.odds] = await Promise.all([loadEtf(S.market.dates.at(-1)), todayOdds(S.market, S.info)]); } catch (e) { return; }
+  if (S.res) renderTrack(S.res, await getPlanLog());
 }
 
 function renderTrack(res, log) {
@@ -170,9 +181,10 @@ function renderTrack(res, log) {
       <td>${r.close == null ? '–' : fmtP(r.close)}</td>
       <td class="${tone(r.pnl)}">${sInt(r.pnl)}</td>
       <td class="${tone(r.pnlPct)}">${r.pnlPct == null ? '–' : sPct(r.pnlPct)}</td>
+      ${cmpCells(h.id)}
       <td class="l">${r.err ? '<span class="muted small">資料讀取失敗</span>' : al || '<span class="muted small">沒有需要處理的事</span>'}</td>
       <td><button type="button" class="del" data-hid="${esc(h.hid)}" aria-label="移除持股 ${esc(nm(h.id))}">×</button></td></tr>`;
-  }).join('') : '<tr><td colspan="9" class="l empty">還沒有持股。填入後，每天收盤會檢查停損、月線、外資連賣、新公告與營收轉弱。</td></tr>';
+  }).join('') : '<tr><td colspan="11" class="l empty">還沒有持股。填入後，每天收盤會檢查停損、月線、外資連賣、新公告、營收轉弱，以及走勢是不是掉到全市場最弱的 10%。</td></tr>';
   const open = res.plans.filter((x) => x.cur?.state === 'open').length;
   const active = res.plans.filter((x) => !CLOSED.has(x.cur?.state)).length;
   $('trackNote').textContent = `${active} 個計畫追蹤中（${open} 個持有中）、${hs.length} 檔持股・${S.market?.dates?.at(-1) ? '資料日期 ' + S.market.dates.at(-1) : ''}`;
@@ -209,13 +221,14 @@ async function loadMarketData(force = false) {
   $('scan').disabled = true;
   try {
     // 追蹤不必等全市場行情補齊：先用本機已有的資料算一次，補齊後再算
-    if (!force) { S.market = await readMarket(); renderPulse(); loadTrack(); loadRisk(); }
+    if (!force) { S.market = await readMarket(); renderPulse(); loadTrack(); loadRisk(); loadCompare(); }
     S.market = await ensureMarket({ onProgress: (t) => setStatus(t) });
     renderPulse();
     setStatus(S.market.incomplete ? `全市場行情已有 ${S.market.dates.length} 天，部分日期下載失敗，下次打開會自動補齊` : '');
     S.detail = await readDetail().catch(() => null);
     loadTrack();
     loadRisk();
+    loadCompare();
   } catch (e) {
     setStatus('全市場行情：' + e.message, true);
     loadTrack();

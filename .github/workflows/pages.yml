@@ -45,12 +45,12 @@ jobs:
           path: _site
           retention-days: 1
 
-  # 預測模型（1.7）：全市場歷史回填、Kronos K 線模型、多因子排名。只用公開的全市場資料。
+  # 全市場歷史（行情、籌碼）回填，以及 Kronos K 線模型。只用公開的全市場資料。
   # 任何一步失敗都不影響網站發布：沿用上一次成功的結果。
   model:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     env:
       FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}   # 選填：到 finmindtrade.com 免費註冊，可提高查詢上限
       KRONOS_BUDGET_MIN: '25'
@@ -81,6 +81,19 @@ jobs:
         if: github.event_name != 'push'
         continue-on-error: true
         run: node scripts/history.mjs .model/history.json .cache/store.json 2090 25   # 補到 2019 年，約需四到五天；之後每天只補一天
+      # 5.1 重驗籌碼訊號要用：三大法人、融資融券、借券，補到 2019 年約需一到兩週，之後每天只補一天。
+      # 結果放在這次執行的附件 chips-history，不進網站也不進插件。
+      - name: 回填全市場籌碼歷史
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: node scripts/chips-history.mjs .model/chips .model/history.json 25
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
+        continue-on-error: true
+        with:
+          name: chips-history
+          path: .model/chips
+          retention-days: 3
       - name: 模型股票範圍
         if: github.event_name != 'push'
         continue-on-error: true
@@ -98,13 +111,6 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r scripts/model/requirements.txt
           git clone -q https://github.com/shiyu-coder/Kronos.git .kronos && git -C .kronos checkout -q 67b630e6
-      - name: 多因子排名
-        if: github.event_name != 'push'
-        continue-on-error: true
-        run: |
-          mkdir -p .model/out
-          python scripts/model/revenue_yoy.py scripts/model/rev-yoy.json.gz .model/rev-yoy.json
-          python scripts/model/factor_rank.py .model/history.json .model/factor.tmp.json .model/rev-yoy.json && mv .model/factor.tmp.json .model/out/factor.json
       - name: Kronos 預測
         if: github.event_name != 'push'
         continue-on-error: true
@@ -114,10 +120,8 @@ jobs:
       - name: 放進網站（沒有結果時沿用網站上一次的）
         run: |
           mkdir -p _site/data .model/out
-          for f in forecast factor; do
-            if [ -s .model/out/$f.json ]; then cp .model/out/$f.json _site/data/$f.json
-            else curl -sfL -o _site/data/$f.json https://joemori.github.io/tw-stock-glance/data/$f.json || echo "沒有 $f.json"; fi
-          done
+          if [ -s .model/out/forecast.json ]; then cp .model/out/forecast.json _site/data/forecast.json
+          else curl -sfL -o _site/data/forecast.json https://joemori.github.io/tw-stock-glance/data/forecast.json || echo "沒有 forecast.json"; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

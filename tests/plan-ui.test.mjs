@@ -35,7 +35,7 @@ test('漲跌幅四捨五入一致：2,000 到 1,925 兩邊都寫 −3.8%', () =>
   const rows = priceRows({ close: 2000, check: { target: 2580, stop: 1925, targetHow: 'hi60', sup: 1960, nearSup: true }, plan: p });
   assert.match(strip(priceTableHTML(rows, 2000)), /1,925 停損 −3\.8%/); assert.match(strip(planHTML(p, { ps: PLAN_SETTINGS })), /到停損 −3\.8%/);
   assert.match(planHTML(p, { ps: PLAN_SETTINGS }), /超過單筆上限/); // 一張就超過上限：寫原因，不寫賺賠
-  const s = planSize(p, { ...PLAN_SETTINGS, lotMode: 'odd' }, 0.5); assert.ok(s.shares > 0 && s.lossAtStop <= 2500 && s.win > 0);
+  const s = planSize(p, { ...PLAN_SETTINGS, lotMode: 'odd' }); assert.ok(s.shares > 0 && s.lossAtStop <= 5000 && s.lossAtStop > 4000 && s.win > 0); // 用滿單筆上限，不再因為大盤打折
 });
 test('提醒：停損比平常一天的跌幅還近、常跳空；價位不合理時直接說原因', () => {
   const p = { warnings: [], stop: 98, refClose: 100 };

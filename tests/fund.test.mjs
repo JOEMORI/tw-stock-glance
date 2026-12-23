@@ -10,7 +10,7 @@ installChrome(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tsg-fund-')), 'st
 const fx = (f) => fs.readFileSync(new URL('./fixtures/' + f, import.meta.url));
 const bf = await import('../lib/backfill.js');
 const { financialsOf, revenueOf } = await import('../lib/exchange.js');
-const { valuation, quarterly, epsYears } = await import('../lib/indicators.js');
+const { valuation, quarterly } = await import('../lib/indicators.js');
 const { fundCheck, valuePrices } = await import('../lib/fund.js');
 const { entryCheck } = await import('../lib/entry.js');
 

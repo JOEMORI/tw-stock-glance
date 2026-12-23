@@ -16,7 +16,6 @@ import { yahooChart, yahooSymbol } from '../lib/yahoo.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const UA = { 'User-Agent': 'Mozilla/5.0 (tw-stock-glance personal research)' };
-const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const daysAgo = (n) => new Date(Date.now() + 8 * 3600000 - n * 86400000).toISOString().slice(0, 10);
 const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
 const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);

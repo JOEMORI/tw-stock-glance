@@ -17,15 +17,13 @@ test('資料監控偵測過期、缺少更新時間、覆蓋率不足及重複�
   assert.ok(result.rows[2].issues.some((x) => x.includes('缺少更新時間')));
 });
 
-test('方向模型必須具備有效 Brier／Skill 和獨立樣本；多因子採用自身高低分組驗證', () => {
+test('方向模型必須具備有效 Brier／Skill 和獨立樣本', () => {
   const result = auditModels({
     analog: { n: 50, sessions: 30, independentSessions: 12, skill: 0.08, brier: 0.23 },
     kronos: { n: 50, sessions: 30, independentSessions: 12, skill: null, brier: null },
-    factor: { n: 120, nHi: 20, nLo: 18, spread: 0.02 },
   });
   assert.equal(result.rows.find((x) => x.name === 'analog').eligible, true);
   assert.equal(result.rows.find((x) => x.name === 'kronos').eligible, false);
-  assert.equal(result.rows.find((x) => x.name === 'factor').eligible, true);
 });
 
 test('總監控會把資料、模型和未解決事件彙總', () => {

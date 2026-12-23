@@ -97,8 +97,10 @@ await test('只抓到上市時不存成完整的一天；上櫃恢復後補齊',
     assert.equal(b.dates.at(-1), '2026-12-15');
     assert.equal(Object.keys(b.prices.at(-1)).length, 1800);
     // 舊版存壞的一天：這次拿掉記號，再下次補回完整
-    await chrome.storage.local.set({ 'mkt:p:2026-12-14': day(1000) });
+    await chrome.storage.local.set({ 'mkt:p:2026-12-14': day(1000), 'mkt:d:2026-12-15': { full: true }, 'mkt:p:2020-01-02': day(5) });
     await ensureMarket();
+    const left = await chrome.storage.local.get(null);
+    assert.ok(left['mkt:d:2026-12-15'], '最新一天的明細不能被清掉，不然每次打開都要重抓四個檔'); assert.ok(!left['mkt:p:2020-01-02'], '太舊的行情要清掉');
     assert.ok(!(await readMarket()).dates.includes('2026-12-14'));
     const c = await ensureMarket();
     assert.equal(Object.keys(c.prices[c.dates.indexOf('2026-12-14')]).length, 1800);

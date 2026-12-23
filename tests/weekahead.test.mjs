@@ -1,6 +1,6 @@
 // 週報：下週大盤與自選股轉折。node tests/weekahead.test.mjs
 import assert from 'node:assert';
-import { trendSignal, analogSignal, hitRate, leanOf, weekAhead, checkWeek, tally, settleDates, weekChanges, foreignSignal } from '../lib/weekahead.js';
+import { trendSignal, hitRate, leanOf, weekAhead, checkWeek, tally, settleDates, weekChanges, foreignSignal } from '../lib/weekahead.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {

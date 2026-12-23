@@ -24,6 +24,7 @@
       </form>
       <datalist id="stockList"></datalist>
       <div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div>
+      <a class="btn" href="easy.html" title="每檔幾句話，可以唸出來">大字版</a>
       <button id="refresh" class="btn" type="button">重新整理</button>
       <details class="settings">
         <summary>設定</summary>
@@ -122,6 +123,7 @@
           <span id="sChg" class="num"></span>
           <button id="sWatch" class="btn" type="button" hidden>＋ 加入自選股</button>
           <button id="sObs" class="btn" type="button" hidden>＋ 觀察</button>
+          <button id="sAi" class="btn" type="button" title="把這檔的數字、公告和新聞整理成一段文字，貼到 ChatGPT 或 Claude">整理給 AI</button>
         </div>
         <div id="keyNums" class="key-nums num" aria-label="重點數字"></div>
       </div>
@@ -151,6 +153,7 @@
         <div id="stats" class="stats num"></div>
         <section id="entryBox" class="entry" aria-label="進場體檢">
           <div id="entryHead" class="entry-head"></div>
+          <div id="oddsBox" class="odds"></div>
           <div class="entry-grid">
             <div id="entryChecks" class="entry-checks"></div>
             <div id="ladder" class="ladder"></div>
@@ -308,7 +311,7 @@
           <h4 class="r-sub">各模型的成績</h4>
           <p id="predNote" class="muted small"></p>
           <div class="tbl-wrap"><table class="tbl num score-tbl"><thead><tr><th class="l">模型</th><th>已對答案</th><th>等待中</th><th><span class="term" title="1 減 Brier ÷ 0.25。0 代表和永遠猜 50% 一樣，大於 0 才比擲硬幣準">方向技巧</span></th><th><span class="term" title="機率 60% 以上或 40% 以下的明確判斷，猜對方向的比例">明確判斷命中</span></th><th><span class="term" title="實際結果落在 50% 區間內的比例，應該接近 50%">50% 區間</span></th><th><span class="term" title="實際結果落在 80% 區間內的比例，應該接近 80%">80% 區間</span></th><th class="l">評語</th></tr></thead><tbody id="predBody"></tbody></table></div>
-          <p class="muted small">每天收盤記下各模型對自選股與持股的預測，到期後（5 日；多因子 20 日）用實際還原收盤對答案。方向類滿 30 筆、技巧大於 0.02 才算「比擲硬幣準」，之後才會出現在「今天要看的三件事」。多因子比較 80 分以上與 20 分以下兩組的 20 日超額報酬。</p>
+          <p class="muted small">每天收盤記下各模型對自選股與持股的預測，5 個交易日後用實際還原收盤對答案。方向類滿 30 筆、技巧大於 0.02 才算「比擲硬幣準」，之後才會出現在「今天要看的三件事」。</p>
         </div>
         <div id="scoreRev" hidden><div id="review" class="review"></div></div>
         <div id="scoreBt" hidden>
@@ -347,6 +350,13 @@
     <p id="entNote" class="note"></p>
     <h3>相關新聞</h3>
     <ul id="entNews" class="news"></ul>
+  </dialog>
+  <dialog id="aiDlg" class="ent-dlg ai-dlg">
+    <div class="ent-head"><h2>整理給 AI</h2><button id="aiClose" class="btn" type="button">關閉</button></div>
+    <p class="small">複製下面這段，貼到 ChatGPT 或 Claude。只有公開資料，不含你的持股、成本和計畫。</p>
+    <div id="aiAsk" class="cat-seg" role="group" aria-label="想問什麼"></div>
+    <textarea id="aiText" readonly rows="16" aria-label="整理好的內容"></textarea>
+    <div class="ai-act"><button id="aiCopy" class="btn main" type="button">複製</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">打開 Claude</a><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">打開 ChatGPT</a><span id="aiMsg" class="small" role="status"></span></div>
   </dialog>
 </body>
 </html>

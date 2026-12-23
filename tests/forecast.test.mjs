@@ -122,7 +122,7 @@ test('外部模型比例轉換', () => {
 console.log('預測成績板');
 test('Brier、涵蓋率、到期前不計分', () => {
   const log = [];
-  for (let i = 0; i < 40; i++) log.push({ date: day(i), data: { A: predRecord({ base: { pUp: 0.5, q: [0.9, 0.95, 1, 1.05, 1.1] }, analog: { pUp: 0.8 }, factor: i % 2 ? 90 : 10 }) } });
+  for (let i = 0; i < 40; i++) log.push({ date: day(i), data: { A: predRecord({ base: { pUp: 0.5, q: [0.9, 0.95, 1, 1.05, 1.1] }, analog: { pUp: 0.8 } }) } });
   // 實際：每天都漲 2%，第 39 天還沒到期
   const fwd = (id, date, h) => (date === day(39) ? null : { ret: 0.02, ex: date.endsWith('1') || Number(date.slice(-1)) % 2 ? 0.03 : -0.01 });
   const s = evalPreds(log, fwd);

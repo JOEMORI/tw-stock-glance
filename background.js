@@ -33,7 +33,7 @@ import { scanEvents } from './lib/event-scan.js';
 import { singles } from './lib/chain.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadUsEarnings } from './lib/macro.js';
-import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
+import { buildBrief, rsItems, weakItems, rotationItems } from './lib/brief.js';
 import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, settlePreds } from './lib/predlog.js';
 import { inSession, twClock, fetchQuotes, refOf, liveBoard, planCtx, freshEvents, nextLiveTime, addTicks } from './lib/intraday.js';
@@ -64,6 +64,30 @@ let closedNow = {};
 
 chrome.runtime.onInstalled.addListener(schedule);
 chrome.runtime.onStartup.addListener(schedule);
+
+// 工具列圖示：平常打開小視窗；大字版裡勾了「直接打開這一頁」就改成開大字版
+async function openPage(path) {
+  const url = chrome.runtime.getURL(path), had = (await chrome.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [url] }).catch(() => [])) || [];
+  if (!had.length) return chrome.tabs.create({ url });
+  await chrome.tabs.update(had[0].tabId, { active: true });
+  return chrome.windows.update(had[0].windowId, { focused: true });
+}
+async function setIcon() {
+  const { easyFirst } = await chrome.storage.local.get('easyFirst');
+  await chrome.action.setPopup({ popup: easyFirst ? '' : 'popup.html' });
+}
+chrome.action.onClicked.addListener(() => openPage('easy.html'));
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.easyFirst) setIcon(); });
+setIcon();
+
+// 按「現在更新」後插件會重新載入、頁面跟著關掉，這裡把它打開回來
+async function reopenPage() {
+  const { reopen } = await chrome.storage.local.get('reopen');
+  if (!reopen) return;
+  await chrome.storage.local.remove('reopen');
+  if (Date.now() - reopen.at < 120e3) openPage(reopen.page === 'easy.html' ? 'easy.html' : 'dashboard.html');
+}
+reopenPage();
 
 // 每次背景程式啟動時重排一次（補建缺少的排程，並避開新載入的休市日）
 schedule();
@@ -218,18 +242,22 @@ async function dailyRefresh() {
     }
     await chrome.storage.local.set({ fundSeen: trimSeen(fundSeen, today) });
   } catch (e) { /* 基本面檢查失敗不影響其他通知 */ }
-  const items = [...track.events, ...fund, ...fcItems];
+  const items = [...track.events, ...fund, ...fcItems], weak = [];
   // 每晚整理的資料落後太多：放進收盤通知，免得一直看著舊資料
   try { const late = pipelineNotice((await loadUsEarnings())?.updated, lastReadyTime(), closedName); if (late.level) items.push({ pri: 2, kind: '資料', text: `每晚整理的資料已 ${late.behind} 個交易日沒更新，題材與模型是舊的` }); } catch (e) { /* 略過 */ }
   if (pulse) {
-    items.push(...regimeItems(pulse.regime, pulse.regimePrev));
     items.push(...rsItems(ids, pulse.rs, pulse.rsPrev, nameOf));
+    // 走勢掉到最弱的 10%：持股和自選股都看，剛掉進去就通知
+    const { rsLow = {} } = await chrome.storage.local.get('rsLow'), held = new Set((await getHoldings().catch(() => [])).map((h) => h.id));
+    weak.push(...weakItems([...new Set([...held, ...ids])], pulse.rs, rsLow, pulse.date, { held, nameOf }));
+    items.push(...weak);
+    await chrome.storage.local.set({ rsLow });
     items.push(...rotationItems(pulse.rotation));
   }
   for (const f of flagged) items.push({ pri: f.alert ? 2 : 3, kind: '自選股', id: f.id, name: nameOf(f.id), text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}`, reasons: f.signals.slice(0, 2).map((g) => ({ g })) });
   const brief = buildBrief(items);
   // 計畫與持股是你自己設的，不管通知開關都發；其他只在開啟通知時發
-  const urgent = track.events.some((x) => x.pri <= 3) || fund.some((x) => x.fresh && x.pri === 1);
+  const urgent = track.events.some((x) => x.pri <= 3) || [...fund, ...weak].some((x) => x.fresh && x.pri === 1);
   if (brief.top.length && (urgent || (notify && brief.top.some((x) => x.pri <= 3)))) {
     chrome.notifications.create('brief-' + Date.now(), {
       type: 'basic',
@@ -344,7 +372,7 @@ async function noticeUpdate() {
   const { updNotified } = await chrome.storage.local.get('updNotified');
   if (!u || updNotified === u.version) return;
   await chrome.storage.local.set({ updNotified: u.version });
-  chrome.notifications.create('upd-' + u.version, { type: 'basic', iconUrl: 'icons/icon128.png', title: `台股收盤速覽有新版 ${u.version}`, message: `${u.notes.slice(0, 3).join('、')}\n點這裡看怎麼更新` });
+  chrome.notifications.create('upd-' + u.version, { type: 'basic', iconUrl: 'icons/icon128.png', title: `台股收盤速覽有新版 ${u.version}`, message: `${u.notes.slice(0, 3).join('、')}\n點這裡打開，按「現在更新」就好` });
 }
 async function weeklyNotice() {
   await loadShareholding({ force: true }).catch(() => {});
@@ -359,9 +387,11 @@ async function weeklyNotice() {
   });
 }
 
-chrome.notifications.onClicked.addListener((id) => {
-  const page = id.startsWith('weekly-') ? 'weekly.html' : 'dashboard.html';
-  chrome.tabs.create({ url: chrome.runtime.getURL(page) });
+chrome.notifications.onClicked.addListener(async (id) => {
+  const { easyFirst } = await chrome.storage.local.get('easyFirst');
+  if (id.startsWith('weekly-')) chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') });
+  else if (easyFirst) openPage('easy.html'); // 平常用大字版的人，通知也開大字版
+  else chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
 });
 
 // 盤中檢查（每 3 分鐘）：持股停損、計畫價位、提醒價一定通知；跌破支撐、帶量突破、漲跌停、大漲大跌在開啟「收盤後通知」時才通知。

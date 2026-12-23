@@ -30,9 +30,7 @@ import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
-import { momentumList, cohorts } from './lib/rev-momentum.js';
-import { readPrefix } from './lib/backfill.js';
-import { ensureRevenue } from './lib/exchange.js';
+import { initPicker } from './lib/pick-ui.js';
 import { EVENTS } from './lib/event-templates.js';
 import { groupIds, measure } from './lib/event-track.js';
 import { scanEvents, loadEventHistory, getEventLog, activeEvents, record, settle } from './lib/event-scan.js';
@@ -504,38 +502,8 @@ $('grpSort').addEventListener('click', (e) => {
   renderGroups();
 });
 
-// ---------- 營收動能 ----------
-async function renderRevMomentum() {
-  const m = state.healthMkt || state.market;
-  if (!m?.dates || m.dates.length < 21) return;
-  const key = m.dates.at(-1) + ':' + m.dates.length;
-  if (state.rm?.key !== key) {
-    await ensureRevenue().catch(() => {});
-    const rev = await readPrefix('rev:').catch(() => ({}));
-    state.rm = { key, list: momentumList(rev, m), check: cohorts(rev, m) };
-  }
-  const { list, check } = state.rm, sort = state.rmSort || 'min';
-  if (!list.ym) { $('rmBody').innerHTML = '<p class="empty">月營收資料還沒下載完，先打開收盤速覽頁讓它補齊。</p>'; return; }
-  const mine = new Set(state.watch);
-  const rows = list.rows.filter((x) => !$('rmBig').checked || x.value >= 1e8).sort((a, b) => (b[sort] ?? -1e9) - (a[sort] ?? -1e9));
-  const mon = (ym) => `${+ym.slice(5)} 月`, p0 = (v) => `<span class="${tone(v)}">${sPct(v, 0)}</span>`, p1 = (v) => (v == null ? '–' : `<span class="${tone(v)}">${sPct(v, 1)}</span>`);
-  $('rmNote').textContent = `${rows.length} 檔・營收到 ${list.ym.replace('-', '/')}・行情 ${md(m.dates.at(-1))}`;
-  $('rmBody').innerHTML = rows.length ? `<table class="tbl num"><thead><tr><th class="l">股票</th><th class="l">產業</th>${list.months.map((x) => `<th>${mon(x)}年增</th>`).join('')}<th>近 20 日</th><th>近 60 日</th><th>每天成交</th></tr></thead><tbody>${rows.slice(0, 80).map((x) => {
-    const cat = state.fine?.[x.id] || '';
-    return `<tr${mine.has(x.id) ? ' class="self"' : ''}><td class="l">${trLink(x.id, nameOf(x.id))} <span class="muted small">${x.id}</span></td><td class="l">${esc(cat)}${/營建/.test(cat) ? '<span class="muted small">（入帳不規則）</span>' : /金控|銀行|保險|證券|金融/.test(cat) ? '<span class="muted small">（含投資損益）</span>' : ''}</td>${x.yoy.map((v) => `<td>${p0(v)}</td>`).join('')}<td>${p1(x.r20)}</td><td>${p1(x.r60)}</td><td>${(x.value / 1e8).toFixed(1)} 億</td></tr>`;
-  }).join('')}</tbody></table>${rows.length > 80 ? `<p class="muted small">只列前 80 檔。</p>` : ''}` : '<p class="empty">沒有符合的公司。</p>';
-  const ex = (v) => (v == null ? '<span class="muted">還沒到期</span>' : p1(v));
-  $('rmCheck').innerHTML = check.length ? `<div class="tbl-wrap"><table class="tbl num"><thead><tr><th class="l">營收月份</th><th>入選</th><th>起算日</th><th>20 個交易日後比其他股票</th><th>60 個交易日後比其他股票</th></tr></thead><tbody>${check.slice().reverse().map((x) => `<tr><td class="l">${x.ym.replace('-', '/')}</td><td>${x.n} 檔</td><td>${md(x.date)}</td><td>${ex(x.ex20)}</td><td>${ex(x.ex60)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">本機行情還不夠長，補齊後會出現。</p>';
-}
-$('rmSort').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-v]');
-  if (!b) return;
-  state.rmSort = b.dataset.v;
-  $('rmSort').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-  renderRevMomentum();
-});
-$('rmBig').addEventListener('change', renderRevMomentum);
-$('rmBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
+// ---------- 選股台（lib/pick-ui.js） ----------
+const picker = initPicker({ market: () => state.healthMkt || state.market, info: () => state.info, watch: () => state.watch, fine: () => state.fine, link: (id, name) => trLink(id, name), open });
 
 // ---------- 大事拆解 ----------
 const EV_LABEL = { good: '對的比較多，可能是運氣', few: '次數太少', bad: '沒用' };
@@ -658,11 +626,11 @@ async function init() {
   renderRotation();
   sectorsUI.render();
   renderThemes();
-  if (!$('secPick').hidden) renderRevMomentum(); // 從連結直接開「選股」時，行情這時才讀到
+  if (!$('secPick').hidden) picker.render(); // 從連結直接開「選股」時，行情這時才讀到
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); if (!$('secPick').hidden) renderRevMomentum(); } }).catch(() => {});
+  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); if (!$('secPick').hidden) picker.render(); } }).catch(() => {});
 }
 init();
 
@@ -680,20 +648,20 @@ const sectorsUI = initSectorsUI({
   saveUi: (k, v) => { state.ui ||= {}; state.ui[k] = v; chrome.storage.local.set({ uiCollapsed: state.ui }).catch(() => {}); },
 });
 
-// ---------- 選股：營收動能、今天可以注意 ----------
+// ---------- 選股：選股台、今天可以注意 ----------
 $('pickTabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pk]');
   if (!b) return;
   $('pickTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
-  if (b.dataset.pk === 'rev') renderRevMomentum();
+  if (b.dataset.pk === 'lab') picker.render();
 });
 // ---------- 分頁：大盤與異常、題材與產業、選股、公告 ----------
 function setMk(t) {
   document.querySelectorAll('[data-mk-panel]').forEach((p) => { p.hidden = p.dataset.mkPanel !== t; });
   document.querySelectorAll('#mkTabs [data-mk]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mk === t)));
   if (t === 'event') renderEvents();
-  if (t === 'pick') renderRevMomentum();
+  if (t === 'pick') picker.render();
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
 }
 $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) { setMk(b.dataset.mk); history.replaceState(null, '', '#' + b.dataset.mk); } });
@@ -701,6 +669,6 @@ $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data
 const [hk, hv] = location.hash.slice(1).split('=');
 if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="chain"]').click(); }, 0); }
 else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="groups"]').click(); }, 0); }
-else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { setMk('pick'); $('pickTabs').querySelector(`[data-pk="${hv === 'ww' ? 'ww' : 'rev'}"]`).click(); }, 0); // 4.9 拿掉的選股方式，舊連結一律開營收動能
+else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); }, 0); // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
 else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
 else if (['market', 'theme', 'news', 'event'].includes(hk)) setTimeout(() => { setMk(hk); if (hk === 'theme' && hv === 'rotation') $('trTabs').querySelector('[data-tr="rotation"]').click(); }, 0);

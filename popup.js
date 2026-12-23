@@ -10,6 +10,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const open = (hash = '') => chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') + hash });
 
 document.getElementById('open').addEventListener('click', () => open());
+document.getElementById('easy').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('easy.html') }));
 document.getElementById('radar').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('radar.html') }));
 document.getElementById('weekly').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') }));
 document.getElementById('plan').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('plan.html') }));

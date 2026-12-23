@@ -119,18 +119,23 @@
 
   <section class="card" id="secPick" data-mk-panel="pick" hidden>
     <h2 class="sec-title">選股</h2>
-    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="rev" aria-pressed="true">營收動能</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button></div>
-    <div data-pk-panel="rev">
-      <p class="muted small ww-sub">近三個月營收年增都超過 20% 的公司。拿來找值得研究的公司，不是買進名單。</p>
-      <div class="grp-tools">
-        <div id="rmSort" class="seg" role="group" aria-label="排序"><button type="button" data-v="min" aria-pressed="true">營收年增</button><button type="button" data-v="r20" aria-pressed="false">近 20 日漲幅</button><button type="button" data-v="value" aria-pressed="false">成交金額</button></div>
-        <label class="grp-two"><input id="rmBig" type="checkbox" checked> 只看每天成交 1 億元以上</label>
-        <span id="rmNote" class="muted small"></span>
-      </div>
-      <div id="rmBody" class="tbl-wrap rm-wrap"><p class="empty">全市場行情下載中，完成後才會出現。</p></div>
-      <h3 class="tr-sub">每月對答案：入選的股票後來怎樣</h3>
-      <div id="rmCheck"></div>
-      <p class="muted small">從次月 13 日（都公布了）之後第一個交易日的收盤算起，和所有同樣有營收資料的股票平均比，沒扣交易成本。2019 年以來的驗證：20 個交易日後平均多漲 1.0%，60 個交易日後多漲 2.2%（89 期有 58 期較好）；但 <b>2026 年 5 月以後的 5 期平均是 −1.9%，只有 1 期較好</b>，最近沒有用。</p>
+    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="lab" aria-pressed="true">選股台</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button></div>
+    <div data-pk-panel="lab">
+      <p class="muted small ww-sub">自己設條件，看今天有哪些股票符合，也看同一組條件從 2019 年到現在贏不贏 0050。拿來縮小研究範圍，不是買進名單。</p>
+      <div id="pkPre" class="cat-seg" role="group" aria-label="現成的條件"></div>
+      <p id="pkWhy" class="small pk-why"></p>
+      <form id="pkForm" class="pk-form" aria-label="自己設條件"></form>
+      <h3 class="sub-title">這組條件過去的成績</h3>
+      <div id="pkOut"><p class="empty">讀取歷史資料中</p></div>
+      <div class="row-between pk-lh"><h3 class="sub-title">今天符合的股票 <span id="pkNote" class="muted small"></span></h3>
+        <div id="pkSort" class="seg sm" role="group" aria-label="排序"><button type="button" data-v="rs" aria-pressed="true">走勢</button><button type="button" data-v="y3" aria-pressed="false">營收</button><button type="button" data-v="up" aria-pressed="false">漲兩成機會</button><button type="button" data-v="dn" aria-pressed="false">跌兩成機會低</button></div></div>
+      <div id="pkList"></div>
+      <ul class="muted small pk-how">
+        <li>怎麼算：每個月 13 日起第一個交易日收盤後選股，隔天收盤買，每檔買一樣多，抱到下個月再換。換掉的部分扣 0.6% 成本，隔天收漲停的當作買不到。0050 含股息。最深跌多少大約每週看一次，實際可能更深。</li>
+        <li>哪些股票：每天成交 2,000 萬元以上、股價 10 元以上、掛牌滿 120 個交易日，包含後來下市的公司。</li>
+        <li>走勢：就是其他頁寫的「相對強度」，近 60 日漲幅占三分之二、近 20 日占三分之一，在全市場排第幾，99 最強。警訊有四種：營收連 2 個月比去年少、本業由賺轉虧、體質分最差的 20%、5 天內創 60 日新低。</li>
+        <li>漲兩成、跌兩成的機會：過去條件差不多的股票，60 個交易日內收盤曾經漲超過、跌超過 20% 的比例。同一檔可能兩個都碰到。</li>
+      </ul>
     </div>
     <div data-pk-panel="ww" hidden>
       <div class="row-between"><p class="muted small ww-sub">掃 PTT 股板近 5 天標題與 Google 新聞的「傳出、打入、獨家、接單」類消息，挑出開始被討論、股價還沒大動的個股。只是提醒你去看，不是買賣建議。</p><span class="ww-tools"><span id="wwNote" class="muted small"></span> <button id="wwRefresh" class="btn small" type="button">重新掃描</button></span></div>

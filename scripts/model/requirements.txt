@@ -1,7 +1,6 @@
 # 預測模型（GitHub Actions）。torch 另外從 CPU 版來源安裝，見 .github/workflows/pages.yml
 numpy>=1.26
 pandas>=2.2
-lightgbm>=4.3
 einops==0.8.1
 huggingface_hub>=0.33
 safetensors>=0.4

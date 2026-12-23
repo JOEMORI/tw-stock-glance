@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大字版</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/easy.css">
+</head>
+<body>
+<div class="ez">
+  <header class="ez-top">
+    <h1>我的股票 <span id="ezDate" class="num"></span></h1>
+    <div class="ez-act">
+      <button id="ezAll" class="ez-btn main" type="button">全部唸一遍</button>
+      <button id="ezStop" class="ez-btn" type="button" hidden>停止</button>
+      <a class="ez-btn" href="dashboard.html">看完整版</a>
+    </div>
+  </header>
+  <div id="updBar" class="upd-bar" role="status" hidden></div>
+  <p id="ezStatus" class="ez-status" role="status"></p>
+  <section id="ezSum" class="ez-sum" aria-label="今天的重點"></section>
+  <main id="ezList" class="ez-list"></main>
+  <section class="ez-set" aria-label="設定">
+    <label><input id="ezFirst" type="checkbox"> 以後點工具列的圖示，直接打開這一頁</label>
+    <div class="ez-rate"><span>唸的速度</span><div id="ezRate" role="group" aria-label="唸的速度"><button type="button" data-r="0.75">慢</button><button type="button" data-r="0.95">普通</button><button type="button" data-r="1.2">快</button></div></div>
+    <div class="ez-rate"><span>字再大一點</span><div id="scaleSeg" class="ez-scale"></div></div>
+    <p class="muted">自選股在完整版左邊新增或移除。這裡只是整理資料，不是買賣建議。</p>
+  </section>
+</div>
+<script type="module" src="easy.js"></script>
+</body>
+</html>

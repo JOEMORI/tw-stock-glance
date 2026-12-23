@@ -36,7 +36,7 @@ import { lastReadyTime } from './lib/time.js';
 import { $, esc, fmtP, fmtInt, sInt, sPct, tone, arrow, md, fmtCorr, palette, segHTML } from './lib/format.js';
 import { pulseOf, journalItems } from './lib/pulse.js';
 import { evaluateAll, getHoldings, savePlan, CLOSED, PLAN_STATE } from './lib/tracking.js';
-import { buildBrief, regimeItems, rsItems, rotationItems } from './lib/brief.js';
+import { buildBrief, rsItems, weakItems, rotationItems } from './lib/brief.js';
 import { findSetups, makePlan } from './lib/nextday.js';
 import { simulate } from './lib/timemachine.js';
 import { volScale } from './lib/forecast.js';
@@ -45,8 +45,10 @@ import { renderTimeMachine, drawFan } from './lib/timemachine-ui.js';
 import { runStrategyLab } from './lib/lab-ui.js';
 import { renderMonitor } from './lib/monitor-ui.js';
 import { conditionScores, PARTS as COND_PARTS } from './lib/condition.js';
-import { marketVols, dropRisk } from './lib/risk.js';
-import { getModels, stockForecast, recordOf, forecastItems, modelVersion, factorTrusted } from './lib/predict.js';
+import { marketVols, dropRisk, volRank } from './lib/risk.js';
+import { oddsCell, oddsOf, cellText } from './lib/lab.js';
+import { loadOdds, loadEtf, etfChange } from './lib/lab-data.js';
+import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, MODELS as PMODELS, verdictOf, MIN_N as PRED_MIN } from './lib/predlog.js';
 import { SECTIONS, loadLayout, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
@@ -55,7 +57,8 @@ import { initPeers } from './lib/peers-ui.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { dayStats, decompose } from './lib/decompose.js';
 import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
-import { checkUpdate, ZIP_URL } from './lib/update.js';
+import { renderUpdate } from './lib/update-ui.js';
+import { buildPack, ASKS } from './lib/ai-pack.js';
 import { makeBackup, applyBackup, checkBackup, summarize, toBlob, fromFile } from './lib/backup.js';
 import { loadEventResults, impactOf } from './lib/event-results.js';
 
@@ -409,8 +412,11 @@ function applyPulse() {
   renderHighlights();
   renderBrief();
 }
+// 0050 含息走勢：個股旁邊的對照
+const refreshEtf = () => loadEtf(state.market?.dates?.at(-1) || '').then((x) => { state.etf = x; if (state.an[state.cur] && !state.an[state.cur].empty) renderStats(state.an[state.cur]); }).catch(() => {});
 async function loadMarket() {
   state.market = await readMarket();
+  refreshEtf();
   // 先用本機已有的全市場行情算大盤體質與相對強度，補齊後再算一次
   applyPulse();
   try {
@@ -422,6 +428,7 @@ async function loadMarket() {
   peersUI.render();
   renderMarketStrip();
   applyPulse();
+  refreshEtf();
   // 最新交易日明細（開高低收、三大法人）：Yahoo 還沒更新時補上自選股的最新一天
   try { applyDetail(await ensureDetail(state.market.dates.at(-1))); } catch (e) { /* 下次再補 */ }
   // 全市場籌碼存檔（法人、融資、本益比、借券、外資持股）與月營收、季財報：全市場一天一個檔，跟自選股數量無關
@@ -653,18 +660,6 @@ async function renderStale() {
   $('staleBar').hidden = !list.length;
   $('staleBar').innerHTML = list.map((x) => `<p>${x}</p>`).join('');
 }
-// 有新版：只提醒與給下載連結，不自動更新
-async function renderUpdate(force = false) {
-  const cur = chrome.runtime.getManifest().version;
-  const u = await checkUpdate({ current: cur, force }).catch(() => null);
-  const bar = $('updBar');
-  bar.hidden = !u;
-  if (!u) return;
-  bar.innerHTML = `<p><b>有新版 ${esc(u.version)}</b>（你現在用 ${esc(cur)}）${u.notes.length ? `：${u.notes.slice(0, 3).map(esc).join('、')}` : ''}</p>
-    <ol><li><a href="${ZIP_URL}">下載新版壓縮檔</a></li><li>解壓縮，把裡面全部的檔案複製到原本的插件資料夾，選「取代」</li><li><button id="updGo" class="btn" type="button">都複製好了，重新載入插件</button></li></ol>
-    <p class="muted small">自選股、持股與累積的資料都會保留。重新載入後這一頁會關閉，再點一次工具列圖示就好。</p>`;
-  $('updGo').addEventListener('click', () => chrome.runtime.reload());
-}
 function latestDate() {
   const dates = Object.values(state.an).filter((a) => a && !a.empty).map((a) => a.last.time);
   return dates.length ? dates.sort().at(-1) : null;
@@ -672,6 +667,23 @@ function latestDate() {
 function renderAsOf() {
   const d = latestDate();
   $('asof').textContent = d ? d.replaceAll('-', '/') : '';
+}
+
+// 近 n 個交易日的報酬（%，已還原除息）
+const backPct = (a, n) => { const d = a?.daily, L = d?.length || 0; return L > n ? (d[L - 1].close / d[L - 1 - n].close - 1) * 100 : null; };
+
+function renderStats(a) {
+  const dg = priceDigits(a.last.close);
+  const ps = a.priceStreak, r60 = backPct(a, 60), e60 = etfChange(state.etf, 60, a.last.time);
+  const stats = [
+    ['資料日期', a.last.time.replaceAll('-', '/'), ''],
+    ['昨收', fmtP(a.prev.close, dg), ''],
+    ['振幅', sPct(((a.last.high - a.last.low) / a.prev.close) * 100).replace('+', ''), ''],
+    ['成交量 / 昨量（張）', fmtInt(a.last.volume) + ' / ' + fmtInt(a.prev.volume), ''],
+    ['連漲連跌', ps.dir === 0 ? '平盤' : (ps.dir > 0 ? '連漲 ' : '連跌 ') + ps.n + ' 天', tone(ps.dir)],
+    ...(e60 == null || r60 == null ? [] : [['近 60 日（0050）', `${sPct(r60, 1)}（${sPct(e60, 1)}）`, tone(r60)]]),
+  ];
+  $('stats').innerHTML = stats.map(([k, v, c]) => `<div class="stat"><span class="muted small">${k}</span><b class="${c}">${esc(v)}</b></div>`).join('');
 }
 
 // ---------- 主畫面 ----------
@@ -701,15 +713,7 @@ function renderMain() {
   $('sChg').className = 'num ' + tone(a.chg);
   $('sChg').textContent = `${arrow(a.chg)}${a.chg > 0 ? '+' : a.chg < 0 ? '−' : ''}${fmtP(Math.abs(a.chg), dg)}（${sPct(a.pct)}）`;
 
-  const ps = a.priceStreak;
-  const stats = [
-    ['資料日期', a.last.time.replaceAll('-', '/'), ''],
-    ['昨收', fmtP(a.prev.close, dg), ''],
-    ['振幅', sPct(((a.last.high - a.last.low) / a.prev.close) * 100).replace('+', ''), ''],
-    ['成交量 / 昨量（張）', fmtInt(a.last.volume) + ' / ' + fmtInt(a.prev.volume), ''],
-    ['連漲連跌', ps.dir === 0 ? '平盤' : (ps.dir > 0 ? '連漲 ' : '連跌 ') + ps.n + ' 天', tone(ps.dir)],
-  ];
-  $('stats').innerHTML = stats.map(([k, v, c]) => `<div class="stat"><span class="muted small">${k}</span><b class="${c}">${esc(v)}</b></div>`).join('');
+  renderStats(a);
   renderKeyNums();
 
   renderChart(a);
@@ -1797,7 +1801,7 @@ function ovFull(id) {
     fs.n >= 2 ? `<span class="${tone(fs.dir)}">外資連 ${fs.n} ${fs.dir > 0 ? '買' : '賣'}</span>` : null,
     bigD != null && Math.abs(bigD) >= 0.1 ? `大戶 <span class="${tone(bigD)}">${sPct(bigD, 2).replace('%', '')}</span>` : null,
     state.pulse?.rs?.[id] ? `RS <span class="${state.pulse.rs[id].rs >= 80 ? 'up' : state.pulse.rs[id].rs <= 20 ? 'down' : ''}">${state.pulse.rs[id].rs}</span>` : null,
-    factorTrusted(state.models?.factor) && state.models.factor.scores?.[id] != null ? `多因子 ${state.models.factor.scores[id]}` : null,
+    (() => { const o = oddsOfStock(id); return o ? `<span title="過去條件差不多的股票，60 個交易日內曾漲超過、曾跌超過 20% 的比例">漲兩成 ${Math.round(o.up * 100)}%／跌兩成 ${Math.round(o.dn * 100)}%</span>` : null; })(),
     chipFact(id),
     (() => { const en = entryOf(id); return ['down', 'bad', 'far'].includes(en?.state) ? `<span class="${en.state === 'far' ? '' : 'down'}">${en.label}</span>` : null; })(),
     ...(state.fundSig?.[id] || []).map((x) => `<span class="down" title="${esc(x.ev)}">${x.short}</span>`),
@@ -1936,7 +1940,7 @@ const LEVEL_TEXT = { red: '需要處理', orange: '留意', gray: '照常' };
 
 
 // ---------- 明天看哪些價位 ----------
-// ---------- 預測（基準區間、相似走勢、Kronos、多因子、事件反應） ----------
+// ---------- 預測（基準區間、相似走勢、Kronos、事件反應） ----------
 function forecastGroupIds(id) {
   const theme = THEMES.find((t) => t.ids?.includes(id));
   if (theme?.ids?.length >= 3) return theme.ids;
@@ -1952,7 +1956,7 @@ function fcOf(id) {
   state.fc ||= {};
   const a = state.an[id];
   if (!a || a.empty) return null;
-  const k = [a.last.time, state.models?.kronos?.date || '', state.models?.factor?.date || '', state.market?.dates?.at(-1) || '', forecastEvalKey()].join('|');
+  const k = [a.last.time, state.models?.kronos?.date || '', state.market?.dates?.at(-1) || '', forecastEvalKey()].join('|');
   const hit = state.fc[id];
   if (hit && hit.k === k) return hit.v;
   let v = null;
@@ -2030,9 +2034,7 @@ function forecastHTML(id, a) {
     rows.push(`<div class="fc-r"><span class="fc-k">市場環境對照</span><span class="fc-v muted small">${nDays && nDays < 100 ? `全市場歷史還在分次補齊（目前 ${nDays} 天，需要 100 天以上；每次打開多補約 12 天）` : '全市場歷史資料尚未載入'}</span><span class="fc-s"></span></div>`);
   }
   if (f.divergence?.kind) rows.push(`<div class="fc-r"><span class="fc-k">外資與價格</span><span class="fc-v ${f.divergence.kind === 'distribution' ? 'down' : 'up'}">${esc(f.divergence.message)}（近 ${f.divergence.days} 日淨買賣／成交量 ${sPct(f.divergence.flowRatio * 100, 1)}）</span><span class="fc-s"></span></div>`);
-  const fa = f.factor;
-  rows.push(`<div class="fc-r"><span class="fc-k">多因子排名</span><span class="fc-v num">${fa.score != null ? `<b>${fa.score}</b> 分（未來 20 日相對全市場，99 最看好）<span class="muted small">　只適合在你本來就想買的股票之間比較，不要照分數買賣</span>` : `<span class="muted small">${esc(fa.why)}</span>`}</span><span class="fc-s">${fa.long ? `<span class="muted small">七年 IC ${fa.long.ic}・近 ${fa.valid.days} 天 ${fa.valid.ic}</span>` : ''}</span></div>`);
-  return `<div class="fc"><div class="row-between"><h4 class="r-sub">${esc(nameOf(id))}接下來 5 天的預測</h4><span class="muted small">還沒通過驗證的只放在這裡，不影響體檢與計畫</span></div>${rows.join('')}<p class="muted small">綜合方向只採用通過歷史驗證的模型；基準模型提供區間，多因子看 20 日相對強弱。市場環境對照是歷史條件樣本，並非獨立預測模型。日 K 圖最右邊畫的就是這些預測。</p></div>`;
+  return `<div class="fc"><div class="row-between"><h4 class="r-sub">${esc(nameOf(id))}接下來 5 天的預測</h4><span class="muted small">還沒通過驗證的只放在這裡，不影響體檢與計畫</span></div>${rows.join('')}<p class="muted small">綜合方向只採用通過歷史驗證的模型；基準模型提供區間。市場環境對照是歷史條件樣本，並非獨立預測模型。日 K 圖最右邊畫的就是這些預測。</p></div>`;
 }
 
 // ---------- 進場體檢：把趨勢、價位、量價、籌碼、大盤、相對強度、事件整理成一個結論 ----------
@@ -2068,7 +2070,6 @@ const ST = { ok: ['✓', 'ok'], warn: ['△', 'warn'], bad: ['✗', 'bad'], na: 
 
 // 買點、停損、目標：整頁只有這一組，價位表、計畫、時光機都用它。預設是體檢算的；自己調整只在這次打開、這一檔有效
 const planSet = () => ({ ...PLAN_SETTINGS, ...(state.ps || {}) });
-const planFactor = () => (planSet().byRegime ? state.pulse?.regime?.factor ?? 1 : 1);
 function planOf(id) {
   const a = state.an[id];
   if (!a || a.empty) return null;
@@ -2078,11 +2079,31 @@ function planOf(id) {
   const spec = formSpec(f, { check, setups: tags });
   return { id, f, mine: !isDefault(f), bars, tags, check, spec, plan: makePlan(bars, spec) };
 }
-// 接下來 20 天可能跌多深（lib/risk.js）；要等全市場行情
-function riskOf(id, stop) {
+// 全市場每檔近 60 日的波動，跌幅估計和勝算卡共用；要等全市場行情
+function volsNow() {
   const m = state.market, k = m?.dates?.length ? m.dates.at(-1) + m.dates.length : '';
   if (k && state.mvAt !== k) { state.mv = marketVols(m); state.mvAt = k; }
-  return dropRisk(state.an[id].daily, state.mv, { stop });
+  return state.mv;
+}
+// 接下來 20 天可能跌多深（lib/risk.js）
+const riskOf = (id, stop) => dropRisk(state.an[id].daily, volsNow(), { stop });
+
+// 勝算卡：過去條件差不多的股票，後來 60 個交易日漲跌超過兩成的比例（lib/lab.js、data/odds.json）
+function oddsOfStock(id) {
+  const a = state.an[id], rs = state.pulse?.rs?.[id], mv = state.odds && rs?.liquid ? volsNow() : null;
+  if (!mv || !a || a.empty) return null;
+  const y = (a.revenue || []).slice(-3).map((x) => (x.yoy == null ? null : Math.round(x.yoy))), ok = y.length === 3 && y.every((v) => v != null); // 取整數，和資料檔的分格一致
+  return oddsOf(state.odds, oddsCell({ rs: rs.rs, y3: ok ? Math.min(...y) : null, y2: ok ? Math.max(y[1], y[2]) : null, vo: volRank(mv, mv.map[id]), fin: isFinancial((state.info[id]?.industries || []).join('、')) }));
+}
+function renderOdds(id) {
+  const o = oddsOfStock(id), rs = state.pulse?.rs?.[id], p = (x) => `${Math.round(x * 100)}%`;
+  if (!o) { $('oddsBox').innerHTML = rs && !rs.liquid && state.odds ? '<p class="muted small">勝算：這檔每天成交不到 2,000 萬元，過去沒有條件差不多的股票可以對照。</p>' : ''; return; }
+  // 直線是全部股票的平均
+  const bar = (k, v, base, cls) => `<div class="od"><span>${k}</span><b class="num ${cls}">${p(v)}</b><span class="od-bar ${cls}" aria-hidden="true"><i style="width:${(v * 100).toFixed(1)}%"></i><em style="left:${(base * 100).toFixed(1)}%"></em></span><small class="muted num">全部股票平均 ${p(base)}</small></div>`;
+  const c = state.odds.check, gap = ['up', 'dn'].flatMap((k) => c[k].map(([e, r]) => Math.abs(e - r))), off = (gap.reduce((s, x) => s + x, 0) / gap.length) * 100;
+  $('oddsBox').innerHTML = `<h4 class="entry-h">勝算 <small class="muted">過去條件差不多的股票，後來 60 個交易日怎麼了</small></h4>
+    <div class="od-row">${bar('曾經漲超過兩成', o.up, o.all.up, 'up')}${bar('曾經跌超過兩成', o.dn, o.all.dn, 'down')}${bar('最後贏過一半的股票', o.half, o.all.half, '')}</div>
+    <p class="muted small">這檔現在是：${cellText(o.cell)}。2019 年以來同樣條件的有 ${fmtInt(o.n)} 筆${o.n < 300 ? '，偏少，看大概就好' : ''}。拿 2022 年以前的資料估、和 2023 年以後的實際比例比，平均差 ${off.toFixed(0)} 個百分點。估得出漲跌的機會，估不出會不會贏 0050。</p>`;
 }
 const RISK_EV = '「九成」的價位，2023 年以後的全市場實際守住 91%；像 2026 年這種大跌的年份只有 86%，會比估的更深。';
 
@@ -2094,6 +2115,7 @@ function renderEntry() {
   if (!e) $('entryChecks').innerHTML = $('ladder').innerHTML = $('entryBt').innerHTML = '';
   renderCond(id);
   renderBtTab();
+  if (!e) $('oddsBox').innerHTML = ''; else renderOdds(id);
   if (!a || a.empty) { head.innerHTML = ''; return; }
   const dg = priceDigits(a.last.close), hd = holdingOf(id);
   const hold = hd ? `<p class="sig-hold"><span class="tag">持股</span>${fmtInt(hd.shares)} 股，成本 ${fmtP(hd.cost, dg)}，收盤損益 <b class="${tone(a.last.close - hd.cost)}">${sPct((a.last.close / hd.cost - 1) * 100, 1)}</b>（${sInt((a.last.close - hd.cost) * hd.shares)} 元）${!hd.stop ? '，還沒設停損' : a.last.close <= hd.stop ? `，<b class="down">已跌破你的停損 ${fmtP(hd.stop, dg)}</b>` : `，離你的停損 ${fmtP(hd.stop, dg)} 還有 ${sPct((a.last.close / hd.stop - 1) * 100, 1)}`}。下面的體檢可當作加碼參考。</p>` : '';
@@ -2126,14 +2148,14 @@ function renderLadder(a, t, risk) {
 
 // 隔日計畫（4.9 從隔日計畫頁併過來）
 function renderPlan(t, risk) {
-  const p = t.plan, f = fcOf(t.id), form = $('planForm'), fac = planFactor(), ps = planSet();
+  const p = t.plan, f = fcOf(t.id), form = $('planForm'), ps = planSet();
   if (form.dataset.id !== t.id) { form.dataset.id = t.id; for (const k of Object.keys(PLAN_FORM)) form[k].value = t.f[k]; $('savePlanMsg').textContent = ''; }
   form.querySelector('[data-for=entryPrice]').hidden = t.f.entry !== 'price';
   form.querySelector('[data-for=stopVal]').hidden = !['atr', 'pct', 'price'].includes(t.f.stop);
   $('planReset').hidden = !t.mine;
   $('savePlan').disabled = $('goTM').disabled = !p.ok;
-  const liq = p.ok ? liquidity(t.bars, { shares: planSize(p, ps, fac).shares }) : null;
-  $('planOut').innerHTML = planHTML(p, { ps, factor: fac, regime: state.pulse?.regime, risk, warnings: p.ok ? planWarnings(p, { base: f?.base, gap: f?.gap, liq }) : [] });
+  const liq = p.ok ? liquidity(t.bars, { shares: planSize(p, ps).shares }) : null;
+  $('planOut').innerHTML = planHTML(p, { ps, risk, warnings: p.ok ? planWarnings(p, { base: f?.base, gap: f?.gap, liq }) : [] });
   renderTracked();
 }
 function renderTracked() {
@@ -2157,7 +2179,7 @@ $('savePlan').addEventListener('click', async () => {
   let tm = null;
   try { const r = simulate(t.bars, t.plan, { costs: planCosts(ps), volScale: volScale(t.bars) }); if (r.ok) tm = { target: r.share.target, stop: r.share.stop, neither: r.share.neither, no_entry: r.share.no_entry }; } catch (e) { /* 沒有預估也能追蹤 */ }
   try {
-    await savePlan({ ...t.plan, id: t.id, name: nameOf(t.id), setups: t.tags, shares: planSize(t.plan, ps, planFactor()).shares, tm });
+    await savePlan({ ...t.plan, id: t.id, name: nameOf(t.id), setups: t.tags, shares: planSize(t.plan, ps).shares, tm });
     msg.textContent = `已加入追蹤${tm ? `。時光機預估先到目標 ${Math.round(tm.target * 100)}%、先到停損 ${Math.round(tm.stop * 100)}%，結束後對答案` : ''}`;
     renderBrief();
   } catch (e) { msg.textContent = '儲存失敗：' + e.message; }
@@ -2303,8 +2325,7 @@ async function renderPredScore() {
     const s = ev[m];
     if (!s) return `<tr><td class="l">${PMODELS[m].label}</td><td>0</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td><td class="l muted small">還沒有紀錄</td></tr>`;
     const v = verdictOf(m, s);
-    const cls = /累積中/.test(v) ? 'wait' : (m === 'factor' ? s.ok : (m === 'base' ? s.bandOk : s.ok)) ? 'ok' : 'bad';
-    if (m === 'factor') return `<tr><td class="l">${PMODELS[m].label}</td><td>${s.n}</td><td>${s.pending}</td><td colspan="4" class="l small">80 分以上 ${s.nHi} 筆平均 ${s.hi == null ? '–' : sPct(s.hi * 100, 1)}；20 分以下 ${s.nLo} 筆平均 ${s.lo == null ? '–' : sPct(s.lo * 100, 1)}（20 日超額報酬）</td><td class="l"><span class="rv ${cls}">${esc(v)}</span></td></tr>`;
+    const cls = /累積中/.test(v) ? 'wait' : (m === 'base' ? s.bandOk : s.ok) ? 'ok' : 'bad';
     return `<tr><td class="l">${PMODELS[m].label}</td><td>${s.n}</td><td>${s.pending}</td><td class="${tone(s.skill)}">${s.skill == null ? '–' : s.skill.toFixed(3)}</td><td>${s.calls ? `${pc(s.hit)}<small> /${s.calls}</small>` : '–'}</td><td>${pc(s.cov50)}</td><td>${pc(s.cov80)}</td><td class="l"><span class="rv ${cls}">${esc(v)}</span></td></tr>`;
   }).join('');
 }
@@ -2828,9 +2849,10 @@ async function init() {
   setTimeout(() => pruneCaches(state.watch).catch(() => {}), 30000);
   state.alerts = (await chrome.storage.sync.get('alerts')).alerts || {};
   state.holdings = await getHoldings().catch(() => []);
-  // 預測模型（Kronos、多因子）：GitHub 每晚發布，到了就重畫
+  // 預測模型（Kronos）：GitHub 每晚發布，到了就重畫
   state.fc = {};
   state.pev = null;
+  loadOdds().then((o) => { state.odds = o; renderEntry(); renderOverview(); }).catch(() => {});
   getModels().then((m) => { state.models = m; state.fc = {}; const a = state.an[state.cur]; if (a && !a.empty) { renderEntry(); renderForecast(); renderChart(a); } renderOverview(); renderBrief(); }).catch((e) => console.warn('模型資料', e));
   if (state.cur) loadFin(state.cur);
   prefetchFin();
@@ -2841,7 +2863,7 @@ async function init() {
   collectConferences().then((c) => { state.confs = c; }).catch(() => {});
   collectAnnouncements().then((x) => { state.anns = x; renderObsSide(); renderAnns(); renderHighlights(); renderWatch(); radarBadge(); }).catch(() => {});
   await initHolidays();
-  renderUpdate();
+  renderUpdate($('updBar'));
   // 全市場行情（交易所）和個股股價（Yahoo）是不同來源，同時下載
   const mk = loadMarket();
   // 從別處點進來、不在自選股的股票（在新分頁開啟時）先載入，不必等自選股全部更新完
@@ -2865,6 +2887,42 @@ function holdingOf(id) {
   const shares = list.reduce((s, h) => s + h.shares, 0);
   return { shares, cost: list.reduce((s, h) => s + h.cost * h.shares, 0) / shares, stop: Math.max(0, ...list.map((h) => h.stop || 0)) };
 }
+
+// ---------- 整理給 AI（lib/ai-pack.js） ----------
+// 只收集公開資料；持股、成本、停損、追蹤中的計畫都不放進去
+function packOf(id) {
+  const a = state.an[id];
+  if (!a || a.empty) return null;
+  const c = a.last.close, dg = priceDigits(c), P = (x) => (x ? fmtP(x, dg) : null), v = valueOf(id), o = oddsOfStock(id), ch = chipOf(id), q = state.fin[id], cd = state.cond?.scores?.[id];
+  const ma = (n) => { const x = sma(a.daily, n).at(-1)?.value; return x ? (c / x - 1) * 100 : null; }, sh = state.sh ? holdingSeries(state.sh, id) : [], rs = state.pulse?.rs?.[id]?.rs ?? null;
+  return {
+    id, name: nameOf(id), date: a.last.time, industry: [...(state.info[id]?.industries || []), clsOf(id).cat].filter((x, i, l) => x && l.indexOf(x) === i).join('、'),
+    close: fmtP(c, dg), pct: a.pct, r5: backPct(a, 5), r20: backPct(a, 20), r60: backPct(a, 60), etf60: etfChange(state.etf, 60, a.last.time), rs, bias20: ma(20), bias60: ma(60), sup: P(a.levels?.sup?.price), res: P(a.levels?.res?.price),
+    odds: o, cell: o && cellText(o.cell), revenue: a.revenue || [], quarters: Array.isArray(q) ? q : [],
+    val: v && { per: a.per?.PER, pbr: v.pbr, yld: a.per?.dividend_yield, eps4: v.eps4, roe: v.roe, perRank: a.valuation?.per && !a.valuation.per.loss ? a.valuation.per.pct : null },
+    cond: cd && { score: cd.score, revMin3: cd.parts.revMin3.v, opChg: cd.parts.opChg.v, gmChg: cd.parts.gmChg.v },
+    warns: [...(state.fundSig?.[id] || []).map((x) => x.text), rs != null && rs <= 10 && '走勢在全市場最弱的 10%', cd && cd.score <= 20 && '體質分在最差的 20%', warnTag(warnOf(state.warn, id), state.warn) && warnLine(warnOf(state.warn, id), state.warn)].filter(Boolean),
+    chips: ch && { f5: ch.inst?.w5?.f, t5: ch.inst?.w5?.t, f20: ch.inst?.w20?.f, t20: ch.inst?.w20?.t, notes: ch.signals.slice(0, 5).map((x) => x.t) },
+    holders: sh.length > 1 ? { big: sh.at(-1).big, chg: sh.at(-1).big - sh.at(-2).big } : null,
+    events: (state.cal[id] || []).filter((e) => e.who?.self && daysTo(e.date) >= 0).map((e) => ({ date: e.date, t: e.t })),
+    anns: (state.anns || {})[id] || [], news: mergeNews(newsItems(id)).map((n) => ({ date: n.date, title: n.title, source: n.srcs?.[0] || n.source })),
+  };
+}
+let aiAsk = 'full';
+function paintAi() {
+  const d = packOf(state.cur);
+  $('aiAsk').innerHTML = Object.entries(ASKS).map(([k, x]) => `<button type="button" data-v="${k}" aria-pressed="${k === aiAsk}">${x.label}</button>`).join('');
+  $('aiText').value = d ? buildPack(d, aiAsk) : '這檔的資料還在載入，等幾秒再打開。';
+  $('aiMsg').textContent = '';
+  $('aiText').scrollTop = 0;
+}
+$('sAi').addEventListener('click', () => { paintAi(); $('aiDlg').showModal(); });
+$('aiClose').addEventListener('click', () => $('aiDlg').close());
+$('aiAsk').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { aiAsk = b.dataset.v; paintAi(); } });
+$('aiCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('aiText').value); } catch (e) { $('aiText').select(); document.execCommand('copy'); }
+  $('aiMsg').textContent = '已複製，到 ChatGPT 或 Claude 貼上就可以。';
+});
 
 // ---------- 個股頁：和這檔有關的大事 ----------
 async function renderEvBox() {
@@ -2925,8 +2983,10 @@ async function buildBriefNow() {
   } catch (e) { /* 略過 */ }
   const p = state.pulse;
   if (p) {
-    items.push(...regimeItems(p.regime, p.regimePrev));
     items.push(...rsItems(state.watch, p.rs, p.rsPrev, nameOf));
+    const { rsLow = {} } = await chrome.storage.local.get('rsLow'), held = new Set((state.holdings || []).map((h) => h.id));
+    items.push(...weakItems([...new Set([...held, ...state.watch])], p.rs, rsLow, p.date, { held, nameOf }));
+    await chrome.storage.local.set({ rsLow });
     items.push(...rotationItems(p.rotation));
   }
   // 處置、注意股：持股最急，自選股次之
@@ -3012,7 +3072,7 @@ const GLOSS = {
   '投信': '基金公司（國內投信）的買賣，連續買超常被視為作帳或看好。',
   '外資': '外國機構投資人的買賣，金額通常最大，對權值股影響明顯。',
   '相對強度': '近 60 日漲幅（權重 2/3）加近 20 日漲幅（權重 1/3），在全市場普通股的百分位。99 最強、1 最弱；只用成交值夠的股票排名。',
-  '大盤體質': '用全市場股票站上月線的比例、20 日新高與新低家數、以及 5 天來的變化判斷偏積極、中性或偏保守。偏保守時隔日計畫的建議部位會打折。',
+  '大盤體質': '用全市場股票站上月線的比例、20 日新高與新低家數、以及 5 天來的變化判斷偏積極、中性或偏保守。只描述現在：過去偏保守之後，大盤後來沒有比較差，只是波動比較大。',
   '籌碼集中度': '期間內前 15 大買超分點合計減前 15 大賣超分點合計，除以期間成交量。正數代表買盤集中在少數分點（主力在收），負數代表在出。',
   '主力': '這裡的主力指當天前 15 大買超分點與前 15 大賣超分點，主力買賣超是兩者相減。',
   '隔日沖': '今天大買、隔天就賣掉的短線分點。它們大買的隔天常有賣壓。這裡用該分點近半年在本股的進出判斷：大買後隔天賣掉一半以上的比例六成以上才標記。',

@@ -66,3 +66,13 @@ a:hover { color: var(--muted); }
 .subpages { display: flex; gap: 4px; margin: -8px 0 18px; }
 .subpages a { padding: 6px 14px; border: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: 14px; }
 .subpages a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+
+/* 有新版的提醒條（收盤速覽、大字版） */
+.upd-bar { border: 1px solid var(--ma2); border-left-width: 5px; background: var(--card); padding: 10px 14px; line-height: 1.7; }
+.upd-bar p { margin: 0; }
+.upd-bar ol { margin: 6px 0; padding-left: 22px; }
+.upd-bar li { margin: 4px 0; }
+.upd-bar .btn { min-height: 32px; }
+.upd-go { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0; }
+.upd-man summary { cursor: pointer; color: var(--muted); }
+.upd-bad { color: var(--warn); }

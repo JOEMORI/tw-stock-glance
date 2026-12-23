@@ -86,7 +86,7 @@ write('latest.json', {
 // 情報雷達：近 20 個公告日，不含個人關聯（手機自己依自選股標）
 const shares = Object.fromEntries(Object.entries(qfii?.map || {}).map(([id, v]) => [id, v[2]]));
 const names = {};
-for (const [id, l] of Object.entries(anns || {})) names[id] = names[id] || id;
+for (const id of Object.keys(anns || {})) names[id] = names[id] || id;
 for (const x of insider || []) names[x.id] = x.name || names[x.id];
 const intel = buildIntel({ anns: anns || {}, insider: insider || [], market, shares, names, keywords: [], links: {} });
 write('intel.json', { builtAt: new Date().toISOString(), items: intel.map(({ b, ...x }) => ({ ...x, b: (b || '').slice(0, 1500) })) });
