@@ -117,6 +117,10 @@ jobs:
         run: |
           mkdir -p .model/out .model/kline
           python scripts/model/kronos_forecast.py .model/universe.json .model/forecast.tmp.json .model/kline .kronos && mv .model/forecast.tmp.json .model/out/forecast.json
+      # 每晚這一次要跑一小時，中間可能又推了新版；不換的話，最後會把網站蓋回舊版（2026-12-23 發生過）
+      - name: 換成最新的程式
+        continue-on-error: true
+        run: git fetch -q --depth 1 origin main && git checkout -q FETCH_HEAD && bash scripts/build-site.sh _site
       - name: 放進網站（沒有結果時沿用網站上一次的）
         run: |
           mkdir -p _site/data .model/out
