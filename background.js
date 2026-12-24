@@ -36,8 +36,9 @@ import { loadUsEarnings } from './lib/macro.js';
 import { buildBrief, rsItems, weakItems, rotationItems } from './lib/brief.js';
 import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, settlePreds } from './lib/predlog.js';
-import { inSession, twClock, fetchQuotes, todayQuotes, refOf, liveBoard, planCtx, freshEvents, nextLiveTime, addTicks } from './lib/intraday.js';
-import { getPlans } from './lib/tracking.js';
+import { OPEN_MIN, CLOSE_MIN, inSession, twClock, todayQuotes, refOf, freshEvents, nextLiveTime } from './lib/intraday.js';
+import { loadMine, withRefs, refreshQuotes, refreshBase, refreshFut, readTicks, readPace, rowsOf, preRowsOf } from './lib/live.js';
+import { PRE_MIN, idxEvents, whyLive, liveNotice, preNotice, splitNotices, batchNotice } from './lib/live-calc.js';
 
 const DAILY = 'daily-refresh';
 const WEEKLY = 'weekly-report';
@@ -103,8 +104,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === MARGIN) await scanEvents().catch(() => {}); // 大事拆解：只記錄，不通知
     if (alarm.name === MARGIN && tradingDay) await marginRefresh();
     if (alarm.name === LIVE) {
-      if (inSession(Date.now(), closed, 1)) await intradayCheck().catch(() => {});
+      // 先排下一次再檢查，才能穩定每 30 秒一次；上一次還沒做完的話這次會略過
       chrome.alarms.create(LIVE, { when: nextLiveTime(Date.now(), closed) });
+      const { min } = twClock();
+      if (inSession(Date.now(), closed, 1) && min >= OPEN_MIN) await intradayCheck().catch(() => {});
+      else if (tradingDay && min >= PRE_MIN && min < OPEN_MIN) await preOpenCheck().catch(() => {});
     }
   } finally {
     schedule();
@@ -205,6 +209,7 @@ async function dailyRefresh() {
   // 盤中參考價位（昨收、支撐、壓力、均量）：明天盤中檢查用
   if (Object.keys(ivRef).length) {
     const { ivRef: old = {} } = await chrome.storage.local.get('ivRef');
+    await chrome.storage.session?.remove('liveRefs'); // 早上補跑時，已經算好的支撐壓力要用新資料重算
     await chrome.storage.local.set({ ivRef: { ...old, ...ivRef } });
   }
   await noticeAnnouncements(ids);
@@ -391,40 +396,60 @@ chrome.notifications.onClicked.addListener(async (id) => {
   const { easyFirst } = await chrome.storage.local.get('easyFirst');
   if (id.startsWith('weekly-')) chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') });
   else if (easyFirst) openPage('easy.html'); // 平常用大字版的人，通知也開大字版
+  else if (id.startsWith('live-')) openPage('intraday.html');
   else chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
 });
 
-// 盤中檢查（每 3 分鐘）：持股停損、計畫價位、提醒價一定通知；跌破支撐、帶量突破、漲跌停、大漲大跌在開啟「收盤後通知」時才通知。
-// 同一天同一檔同一件事只通知一次。
-// 個人設定的價位，加上回測支撐（想在支撐買的人等的就是這個），不管通知設定都通知
-const PERSONAL = /^(stop|pstop|ptarget|pentry|above|below|suptest)/;
+// 盤中檢查（每 30 秒）：持股停損、計畫價位、提醒價、回測支撐、大盤急跌一定通知；
+// 跌破支撐、帶量突破、漲跌停、大漲大跌在開啟「收盤後通知」時才通知。同一天同一檔同一件事只通知一次。
+// 每則寫三件事：發生什麼、是市場還是它自己、過去碰到同樣情況收盤怎麼了。急的馬上發，不急的十分鐘內併成一則。
+const PERSONAL = /^(stop|pstop|ptarget|pentry|above|below|suptest|idx)/;
+const pctOf = (q) => (q?.price && q.prev ? (q.price / q.prev - 1) * 100 : null);
 async function intradayCheck() {
-  const st = await getSettings();
-  if (st.intraday === false) return;
-  const ids = await getWatchlist();
-  const holds = await getHoldings().catch(() => []);
-  const plans = await getPlans().catch(() => []);
-  const { trackState = {}, ivRef = {}, ivSeen = {}, stockinfo } = await chrome.storage.local.get(['trackState', 'ivRef', 'ivSeen', 'stockinfo']);
-  const { alerts = {} } = await chrome.storage.sync.get('alerts');
-  const today = twClock().date;
-  const pc = planCtx(plans, trackState, today);
-  const all = [...new Set([...holds.map((h) => h.id), ...Object.keys(pc), ...ids])];
-  if (!all.length) return;
-  const refs = Object.fromEntries(all.map((id) => [id, ivRef[id] || { name: stockinfo?.map?.[id]?.name || id, type: stockinfo?.map?.[id]?.type || '' }]));
-  const quotes = todayQuotes(await fetchQuotes([{ id: 't00', type: 'twse' }, { id: 'o00', type: 'tpex' }, ...all.map((id) => ({ id, type: refs[id].type }))]));
-  // 盤中頁的走勢曲線用：沒開頁面時也每 3 分鐘記一點
-  const { ivTicks } = await chrome.storage.local.get('ivTicks');
-  await chrome.storage.local.set({ ivTicks: addTicks(ivTicks, quotes) });
-  const rows = liveBoard(all, refs, quotes, { holdings: holds, plans: pc, alerts });
-  const { fresh, seen } = freshEvents(rows, ivSeen, today);
-  await chrome.storage.local.set({ ivSeen: seen });
-  const send = fresh.filter((x) => PERSONAL.test(x.ev.key) || st.notify);
-  if (!send.length) return;
-  send.sort((x, y) => x.ev.pri - y.ev.pri);
-  const price = Object.fromEntries(rows.map((r) => [r.id, r.price]));
-  chrome.notifications.create('live-' + Date.now(), {
-    type: 'basic', iconUrl: 'icons/icon128.png', priority: send[0].ev.pri === 1 ? 2 : 1,
-    title: '盤中提醒',
-    message: send.slice(0, 5).map((x) => `${x.name} ${price[x.id] ?? ''}：${x.ev.t}`).join('\n').slice(0, 400),
+  return navigator.locks.request('tsg-check', { ifAvailable: true }, async (mineNow) => {
+    if (!mineNow) return;
+    const st = await getSettings();
+    if (st.intraday === false) return;
+    const mine = await withRefs(await loadMine());
+    if (!mine.ids.length) return;
+    // 側邊欄或盤中頁剛問過就直接用；被交易所擋而放慢時，背景也跟著慢
+    const snap = await refreshQuotes(mine, Math.max(25e3, (await readPace()).every - 5e3)), q = todayQuotes(snap.q);
+    if (!Object.keys(q).length) return; // 沒開盤（颱風天）：交易所回的是前一天的
+    const rows = rowsOf(mine, snap);
+    const ix = idxEvents(q.t00, (await readTicks())?.d?.t00 || []);
+    if (ix.length) rows.unshift({ id: 't00', name: '大盤', price: q.t00.price, chgPct: pctOf(q.t00), events: ix });
+    const { ivSeen = {} } = await chrome.storage.local.get('ivSeen');
+    const { fresh, seen } = freshEvents(rows, ivSeen, twClock().date);
+    if (fresh.length) await chrome.storage.local.set({ ivSeen: seen });
+    // 已經漲停、跌停的，不用再說突破壓力、跌破支撐
+    const limit = new Set(rows.filter((r) => r.events.some((e) => e.key.startsWith('limit'))).map((r) => r.id));
+    await notifyLive(fresh.filter((x) => (PERSONAL.test(x.ev.key) || st.notify) && !(limit.has(x.id) && /^(res|sup)/.test(x.ev.key))), rows, mine, pctOf(q.t00));
   });
+}
+async function notifyLive(fresh, rows, mine, idx) {
+  const box = chrome.storage.session || chrome.storage.local, c = twClock(), { livePend } = await box.get('livePend');
+  const { now, batch, pend } = splitNotices(fresh, livePend, Date.now(), c.date, c.min >= CLOSE_MIN);
+  if (fresh.length || batch.length) await box.set({ livePend: pend });
+  if (!now.length && !batch.length) return;
+  // 市場與同業的平均要問好幾次才算得出來，所以有事要通知時才去算（十分鐘內算過就用舊的），最多等 40 秒
+  const base = await Promise.race([refreshBase(mine, 10 * 60e3).catch(() => null), new Promise((r) => { setTimeout(() => r(null), 40e3); })]);
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  const show = (id, n, urgent) => chrome.notifications.create(`live-${id}-${Date.now()}`, { type: 'basic', iconUrl: 'icons/icon128.png', priority: urgent ? 2 : 1, title: n.title, message: n.message.slice(0, 400) });
+  const one = (x, urgent) => { if (by[x.id]) show(x.id, liveNotice(by[x.id], x.evs, x.id === 't00' ? null : whyLive(by[x.id].chgPct, base, x.id, idx)), urgent); };
+  for (const x of now.slice(0, 4)) one(x, x.evs.some((e) => e.pri === 1));
+  const rest = [...now.slice(4), ...batch];
+  if (rest.length === 1) one(rest[0], false);
+  else if (rest.length) show('more', batchNotice(rest, by, idx, base), false);
+}
+// 開盤前（08:56）：試撮碰到停損、計畫價、提醒價、支撐壓力，或台指期大漲大跌，通知一則
+async function preOpenCheck() {
+  const st = await getSettings(), today = twClock().date;
+  const { ivPre } = await chrome.storage.local.get('ivPre');
+  if (st.intraday === false || ivPre === today) return;
+  const mine = await withRefs(await loadMine());
+  if (!mine.ids.length) return;
+  const snap = await refreshQuotes(mine, 20e3), fut = await refreshFut('day', 30e3);
+  const n = preNotice(preRowsOf(mine, snap), fut?.date === today ? fut : null, { all: st.notify });
+  await chrome.storage.local.set({ ivPre: today });
+  if (n) chrome.notifications.create('live-pre-' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', priority: 1, title: n.title, message: n.message.slice(0, 400) });
 }

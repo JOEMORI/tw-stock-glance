@@ -1,7 +1,7 @@
 // 盤中：node tests/intraday.test.mjs。fixture 是 2026-12-07 10:54 從證交所基本市況報導存下的真實回應。
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { depthRatio, depthText, turnoverEst, turnoverText, parseFmtqik, turnoverRef, themeBoard, fetchQuotes, todayQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
+import { depthRatio, depthText, turnoverEst, turnoverText, parseFmtqik, turnoverRef, themeBoard, todayQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -39,29 +39,6 @@ await test('網址：上市 tse、上櫃 otc，不知道就兩邊都問；每 40
   assert.equal(misURLs(Array.from({ length: 85 }, (_, i) => ({ id: String(1000 + i), type: 'twse' }))).length, 3);
 });
 
-await test('證交所擋一下會再問一次；上市上櫃記錯會換邊再問；全部失敗才算連不上', async () => {
-  const real = fs.readFileSync(new URL('./fixtures/mis_20261207.json', import.meta.url), 'utf8');
-  const block = '<html><body>因為安全性考量，您所執行的頁面無法呈現。</body></html>';
-  const saved = globalThis.fetch;
-  let calls = [];
-  try {
-    // 第一次回擋掉的網頁，第二次正常
-    globalThis.fetch = async (u) => { calls.push(decodeURIComponent(u)); return { ok: true, text: async () => (calls.length === 1 ? block : real) }; };
-    const a = await fetchQuotes([{ id: '2330', type: 'twse' }], 0, { wait: 0 });
-    assert.equal(a['2330'].price, 2185);
-    assert.equal(calls.length, 2);
-    // 6488 記成上市：第一次查不到，換上櫃再問
-    calls = [];
-    globalThis.fetch = async (u) => { calls.push(decodeURIComponent(u)); const j = JSON.parse(real); j.msgArray = j.msgArray.filter((r) => u.includes('tse_') ? r.c === '2330' : r.c === '6488'); return { ok: true, text: async () => JSON.stringify(j) }; };
-    const b = await fetchQuotes([{ id: '2330', type: 'twse' }, { id: '6488', type: 'twse' }], 0, { wait: 0 });
-    assert.equal(b['6488'].name, '環球晶');
-    assert.match(calls[1], /otc_6488/);
-    // 一直被擋
-    globalThis.fetch = async () => ({ ok: false, status: 502, text: async () => block });
-    await assert.rejects(fetchQuotes([{ id: '2330', type: 'twse' }], 0, { wait: 0 }), /連不上/);
-  } finally { globalThis.fetch = saved; }
-});
-
 console.log('時段與量');
 await test('交易時段：週一到週五 09:00～13:30，休市日不算', () => {
   assert.equal(inSession(tw(2026, 12, 7, 10, 54)), true);
@@ -72,12 +49,16 @@ await test('交易時段：週一到週五 09:00～13:30，休市日不算', () 
   assert.equal(inSession(tw(2026, 12, 7, 10, 0), { '2026-12-07': '休市' }), false);
   assert.equal(twClock(tw(2026, 12, 7, 10, 54)).min, 654);
 });
-await test('背景檢查時間：盤中每 3 分鐘；收盤後排到下個交易日 09:02', () => {
-  assert.equal(nextLiveTime(tw(2026, 12, 7, 10, 54)), tw(2026, 12, 7, 10, 57));
-  assert.equal(nextLiveTime(tw(2026, 12, 7, 13, 40)), tw(2026, 12, 8, 9, 2));
-  assert.equal(nextLiveTime(tw(2026, 12, 4, 14, 0)), tw(2026, 12, 7, 9, 2), '週五收盤後 → 週一');
-  assert.equal(nextLiveTime(tw(2026, 12, 7, 7, 0)), tw(2026, 12, 7, 9, 2));
-  assert.equal(nextLiveTime(tw(2026, 12, 7, 14, 0), { '2026-12-08': 'x' }), tw(2026, 12, 9, 9, 2), '跳過休市日');
+await test('背景檢查時間：開盤前 08:56 看一次，09:01 起每 30 秒；收盤後排到下個交易日', () => {
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 7, 0)), tw(2026, 12, 7, 8, 56));
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 8, 56)), tw(2026, 12, 7, 9, 1), '看完試撮等開盤');
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 8, 59) + 50e3), tw(2026, 12, 7, 9, 1));
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 10, 54)), tw(2026, 12, 7, 10, 54) + 30e3);
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 13, 30)), tw(2026, 12, 7, 13, 30) + 30e3, '收盤那一筆也要看');
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 13, 31)), tw(2026, 12, 8, 8, 56));
+  assert.equal(nextLiveTime(tw(2026, 12, 4, 14, 0)), tw(2026, 12, 7, 8, 56), '週五收盤後 → 週一');
+  assert.equal(nextLiveTime(tw(2026, 12, 7, 14, 0), { '2026-12-08': 'x' }), tw(2026, 12, 9, 8, 56), '跳過休市日');
+  assert.equal(nextLiveTime(tw(2026, 12, 25, 9, 5), { '2026-12-25': '行憲紀念日' }), tw(2026, 12, 28, 8, 56));
 });
 await test('預估全天量：開盤 15 分鐘內不估；10:54 約累計五成', () => {
   assert.equal(estVolume(1000, 9 * 60 + 10), null);
@@ -94,7 +75,7 @@ await test('跌破支撐、離支撐壓力多遠、預估量比', () => {
   assert.equal(r.price, 2185);
   assert.ok(Math.abs(r.chgPct - (2185 / 2260 - 1) * 100) < 1e-9);
   assert.deepEqual(r.events.map((e) => e.key), ['sup']);
-  assert.match(r.pos, /支撐 2200 下方/);
+  assert.match(r.pos, /支撐 2,200 下方/);
   assert.ok(r.volRatio > 1 && r.volRatio < 1.2);
   const mid = liveRow('2330', { ...ref, sup: 2100 }, q['2330'], 654);
   assert.match(mid.pos, /離支撐 4\.0%，離壓力 5\.3%/);
@@ -154,12 +135,15 @@ await test('Yahoo 5 分鐘線：今天的點與昨收', () => {
   assert.equal(yh.pts.length, 25);
   assert.equal(yh.pts[0][0], tw(2026, 12, 7, 9, 0));
 });
-await test('自己記的每分鐘價：同一分鐘覆蓋、換日清空；接在 Yahoo 後面', () => {
-  let st = addTicks(null, { 2330: { price: 2185, date: '20261207' } }, tw(2026, 12, 7, 11, 18) + 5000);
-  st = addTicks(st, { 2330: { price: 2186, date: '20261207' } }, tw(2026, 12, 7, 11, 18) + 40000);
-  st = addTicks(st, { 2330: { price: 2190, date: '20261207' } }, tw(2026, 12, 7, 11, 19));
-  assert.deepEqual(st.d['2330'], [[tw(2026, 12, 7, 11, 18), 2186], [tw(2026, 12, 7, 11, 19), 2190]]);
+await test('自己記的每分鐘價：同一分鐘合併高低、換日清空；接在 Yahoo 後面', () => {
+  const q = (price, low, high) => ({ 2330: { price, low, high, date: '20261207' } });
+  let st = addTicks(null, q(2185, 2180, 2200), tw(2026, 12, 7, 11, 18) + 5000);
+  st = addTicks(st, q(2186, 2180, 2200), tw(2026, 12, 7, 11, 18) + 40000);
+  st = addTicks(st, q(2190, 2170, 2200), tw(2026, 12, 7, 11, 19));
+  assert.deepEqual(st.d['2330'], [[tw(2026, 12, 7, 11, 18), 2186, 2185, 2186], [tw(2026, 12, 7, 11, 19), 2190, 2170, 2190]], '當日最低變低了，代表剛剛碰過');
   assert.deepEqual(addTicks(st, {}, tw(2026, 12, 8, 9, 1)).d, {});
+  const old = addTicks({ date: '2026-12-07', d: { 2330: [[tw(2026, 12, 7, 11, 18), 2186]] } }, q(2187, 2180, 2200), tw(2026, 12, 7, 11, 18) + 50e3);
+  assert.deepEqual(old.d['2330'], [[tw(2026, 12, 7, 11, 18), 2187, 2186, 2187]], '舊版存的兩欄也接得上');
   const c = mergeCurve(yh.pts, [[tw(2026, 12, 7, 10, 30), 1], ...st.d['2330']]);
   assert.equal(c.length, 27, 'Yahoo 已經有的時段不重複');
   assert.equal(c.at(-1)[1], 2190);

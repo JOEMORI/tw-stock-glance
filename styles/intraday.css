@@ -64,3 +64,15 @@
 .th { display: grid; grid-template-columns: 9em 4.5em 4.2em 1fr; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .th.mine .th-n { font-weight: 600; }
 .th-l { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 為什麼漲跌、台指期、開盤前、記事、浮動小窗 */
+.st-why { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.st-why b { font-weight: 600; color: var(--ink); }
+.idx-fut { margin: 8px 0 0; font-size: 13px; }
+.idx-fut b { font-size: 15px; }
+.iv.one { grid-template-columns: minmax(0, 1fr); }
+.iv-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.pre-sec { margin-bottom: 16px; }
+.pre-sec .lv-pre { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 28px; }
+.pip-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; border: 2px solid var(--ink); }
+.pip-bar .btn { min-height: 44px; padding: 0 20px; font-size: 16px; font-weight: 700; }

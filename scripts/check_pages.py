@@ -8,7 +8,8 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STORE = open(sys.argv[1], encoding='utf-8').read() if len(sys.argv) > 1 and sys.argv[1] else '{}'
 SHOTS = sys.argv[2] if len(sys.argv) > 2 else None
-PAGES = ['dashboard.html', 'radar.html', 'weekly.html', 'intraday.html', 'plan.html', 'plan.html#2330', 'dashboard.html#2330/bt', 'dashboard.html#2330/mon', 'dashboard.html#2330/pred', 'dashboard.html#2330/fund', 'dashboard.html#2330/rel', 'radar.html#theme', 'radar.html#pick', 'radar.html#news', 'radar.html#event', 'radar.html#pick=avoid', 'easy.html', 'popup.html']
+PAGES = ['dashboard.html', 'radar.html', 'weekly.html', 'intraday.html', 'plan.html', 'plan.html#2330', 'dashboard.html#2330/bt', 'dashboard.html#2330/mon', 'dashboard.html#2330/pred', 'dashboard.html#2330/fund', 'dashboard.html#2330/rel', 'radar.html#theme', 'radar.html#pick', 'radar.html#news', 'radar.html#event', 'radar.html#pick=avoid', 'easy.html', 'popup.html', 'panel.html']
+PANEL = {1280: 400, 1000: 320}  # 側邊欄本來就窄，用側邊欄的寬度檢查
 SHIM = """(()=>{if(location.hostname!=='127.0.0.1')return;const x=new XMLHttpRequest();x.open('GET','/__store',false);x.send();const mk=(d)=>({async get(k){if(k==null)return{...d};const ks=typeof k==='string'?[k]:Array.isArray(k)?k:Object.keys(k);const o={};for(const x of ks)if(x in d)o[x]=structuredClone(d[x]);return o},async set(o){Object.assign(d,structuredClone(o))},async remove(k){for(const x of [].concat(k))delete d[x]},async getKeys(){return Object.keys(d)}});
 window.chrome={storage:{local:mk(JSON.parse(x.responseText)),sync:mk(%s),onChanged:{addListener(){}}},runtime:{getURL:p=>'/'+p,sendMessage:async()=>{},onMessage:{addListener(){}},getManifest:()=>({version:'check'})},notifications:{create(){}},alarms:{create(){}},action:{setBadgeText(){},setBadgeBackgroundColor(){}},tabs:{create(){}}}})()"""
 SYNC = json.dumps({'watchlist': ['2330', '2454'], 'holdings': [{'hid': 'a', 'id': '2330', 'shares': 1000, 'cost': 1000}, {'hid': 'b', 'id': '2454', 'shares': 1000, 'cost': 1000}, {'hid': 'c', 'id': '2603', 'shares': 5000, 'cost': 150}]})
@@ -33,7 +34,8 @@ def main():
         b = p.chromium.launch()
         for width in (1280, 1000):
             for page in PAGES:
-                c = b.new_context(viewport={'width': width, 'height': 900})
+                w = PANEL[width] if page == 'panel.html' else width
+                c = b.new_context(viewport={'width': w, 'height': 900})
                 c.add_init_script(SHIM % SYNC)
                 c.route('**/*', lambda r: r.continue_() if '127.0.0.1' in r.request.url else r.abort())
                 g = c.new_page()
@@ -52,8 +54,8 @@ def main():
                     if plain:
                         errs.append('沒有樣式的按鈕：' + '、'.join(plain[:5]))
                 if SHOTS:
-                    g.screenshot(path=os.path.join(SHOTS, f"{page.replace('.html', '').replace('#', '_')}_{width}.png"), full_page=True)
-                print(('FAIL ' if errs else 'ok   ') + f'{width} {page}', '；'.join(errs))
+                    g.screenshot(path=os.path.join(SHOTS, f"{page.replace('.html', '').replace('#', '_')}_{w}.png"), full_page=True)
+                print(('FAIL ' if errs else 'ok   ') + f'{w} {page}', '；'.join(errs))
                 bad += bool(errs)
                 c.close()
         b.close()

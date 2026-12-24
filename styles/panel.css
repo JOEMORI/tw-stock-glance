@@ -1,0 +1,18 @@
+/* 側邊欄：一欄到底，標題列固定在上面 */
+body { background: var(--card); }
+.pn-top { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 10px 14px 8px; border-bottom: 2px solid var(--ink); }
+.pn-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.pn-h h1 { margin: 0; font-size: 17px; }
+.pn-b { display: flex; gap: 6px; }
+.pn-b button { min-height: 30px; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); font-size: 13px; }
+.pn-b button:hover { border-color: var(--ink); }
+.pn-st { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.pn-st.bad { color: var(--warn); }
+.pn { padding: 0 14px 20px; }
+.pn section { padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.pn section:first-child { border-top: 0; }
+.pn h2 { margin: 0 0 4px; font-size: 14px; }
+.pn-note { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.pn .scale-seg { margin-top: 10px; }
+.pn-sum { margin: 8px 0 0; font-size: 13px; line-height: 1.6; }
+.pn-sum:empty { display: none; }

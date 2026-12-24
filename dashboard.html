@@ -36,7 +36,7 @@
             </select>
           </label>
           <label class="check"><input id="setNotify" type="checkbox"> 收盤更新後若有訊號就通知我</label>
-          <label class="check"><input id="setIntraday" type="checkbox"> 盤中提醒（停損、計畫價位、提醒價一定通知；跌破支撐、帶量突破、大漲大跌在勾選上一項時才通知）</label>
+          <label class="check"><input id="setIntraday" type="checkbox"> 盤中提醒，每 30 秒檢查一次（停損、計畫價位、提醒價、大盤急跌一定通知；跌破支撐、帶量突破、大漲大跌在勾選上一項時才通知）</label>
           <fieldset class="set-secs"><legend>收盤速覽要顯示的區塊（取消勾選就整個隱藏，跳轉列也拿掉）</legend><div id="setSecs"></div></fieldset>
           <label>FinMind token（選填，不填也能正常使用；填了會補齊兩年營收、三年本益比與季財報的長期歷史）
             <input id="setToken" type="text" autocomplete="off" spellcheck="false" placeholder="未填也能使用">
@@ -334,7 +334,7 @@
 
 
   <footer class="foot">
-    資料來源：證交所、櫃買中心（法人、融資融券、本益比、營收、財報）、Yahoo 財經（股價與除息）、Google 新聞。不需要任何帳號或金鑰。K 線圖使用 TradingView Lightweight Charts。
+    資料來源：證交所、櫃買中心（法人、融資融券、本益比、營收、財報）、Yahoo 財經（股價與除息）、期交所（夜盤）、Google 新聞。不需要任何帳號或金鑰。K 線圖使用 TradingView Lightweight Charts。
     壓力、支撐與訊號為公式計算結果，僅供參考，不構成投資建議。
   </footer>
 </div>

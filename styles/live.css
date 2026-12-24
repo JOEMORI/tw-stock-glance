@@ -1,0 +1,59 @@
+/* 盤中片段：側邊欄、浮動小窗、盤中頁共用。寬度最窄要能到 230px（側邊欄放大字體時） */
+.lv-ix { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.lv-ixl { flex: 1 1 auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.lv-ix b { font-size: 16px; letter-spacing: -0.01em; }
+.lv-chg { min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; font-size: 13px; }
+.lv-say { margin: 0; font-size: 13px; line-height: 1.6; }
+
+.lv-list, .lv-pre, .lv-log, .pip-l { list-style: none; margin: 0; padding: 0; }
+.lv-r { padding: 9px 0 10px; border-top: 1px solid var(--line-soft); }
+.lv-r:first-child { border-top: 0; }
+.lv-r.hot1 { box-shadow: inset 3px 0 0 #92400E; padding-left: 9px; background: color-mix(in srgb, #92400E 6%, transparent); }
+.lv-r.hot2 { box-shadow: inset 3px 0 0 #B45309; padding-left: 9px; }
+.lv-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lv-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-n a { font-weight: 700; text-decoration: none; }
+.lv-n a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lv-px { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.lv-px b { font-size: 16px; }
+.lv-m { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
+.lv-c { flex: 0 0 74px; height: 26px; }
+.lv-c .spark { width: 74px; height: 26px; }
+.lv-w { font-size: 12px; line-height: 1.5; color: var(--muted); min-width: 0; }
+.lv-w span { display: inline-block; white-space: nowrap; margin-right: 8px; }
+.lv-pos { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.lv-e { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+.lv-e.p1 { color: #92400E; font-weight: 700; }
+.lv-e.p2 { color: #B45309; font-weight: 600; }
+.lv-e.p4 { color: var(--muted); }
+.lv-p { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+
+.lv-pre li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.lv-pre li .lv-e { grid-column: 1 / -1; margin: 0; }
+.lv-log { margin-top: 6px; }
+.lv-log li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 1.5; }
+.lv-log time { color: var(--muted); }
+.lv-log a, .lv-log b { font-weight: 700; text-decoration: none; }
+.lv-log li.p1 span { color: #92400E; }
+.lv-log li.p1 span a { color: inherit; }
+.lv-log li.p4 { color: var(--muted); }
+
+/* 走勢曲線（跟盤中頁同一種畫法） */
+.lv-c .spark { display: block; overflow: visible; }
+.lv-c .spark.up { color: var(--up); }
+.lv-c .spark.down { color: var(--down); }
+.lv-c .spark.flat { color: var(--ink); }
+.lv-c .ln { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.lv-c .area { fill: currentColor; opacity: .09; stroke: none; }
+.lv-c .base { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .8; }
+
+/* 浮動小窗 */
+body.pip { background: var(--card); padding: 10px 14px 12px; }
+.pip-ix { padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.pip-l li { padding: 5px 0; border-top: 1px solid var(--line-soft); }
+.pip-l li:first-child { border-top: 0; }
+.pip-l .lv-n { font-weight: 700; }
+.pip-l .lv-e { margin-top: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pip-l .lv-e:not(.p1):not(.p2):not(.p3) { color: var(--muted); }
+.pip-x { margin: 0; padding: 6px 0 0; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
+.pip-t { margin: 4px 0 0; font-size: 11px; }

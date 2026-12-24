@@ -7,6 +7,7 @@
 <link rel="icon" href="icons/icon32.png">
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/dashboard.css">
+<link rel="stylesheet" href="styles/live.css">
 <link rel="stylesheet" href="styles/intraday.css">
 </head>
 <body>
@@ -19,6 +20,8 @@
     <div class="top-right">
       <span id="status" role="status"></span>
       <div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div>
+      <button id="side" class="btn" type="button" title="固定在 Chrome 右邊，換分頁也還在">側邊欄</button>
+      <button id="pip" class="btn" type="button" title="浮在其他軟體上面的小窗。這個分頁要開著，關掉小窗也會關">浮動小窗</button>
       <button id="refresh" class="btn" type="button">立即更新</button>
     </div>
   </header>
@@ -30,20 +33,30 @@
   </nav>
   <nav class="subpages" aria-label="盤中・計畫"><a href="intraday.html" aria-current="page">盤中即時</a><a href="plan.html">計畫與持股</a></nav>
 
+  <div id="pipBar" class="card pip-bar" hidden><button id="pipGo" class="btn" type="button">打開浮動小窗</button><span>小窗會浮在其他軟體上面。Chrome 規定要在這裡按一下才能開，這個分頁也要留著。</span></div>
+
+  <section id="preSec" class="card pre-sec" aria-labelledby="preH" hidden><h2 class="sec-title" id="preH">開盤前</h2><div id="pre"></div></section>
+
   <div id="idx" class="idx num" aria-label="大盤"></div>
+  <div id="fut"></div>
 
   <section id="thSec" class="card th-sec" aria-labelledby="thH" hidden>
     <div class="row-between"><h2 class="sec-title" id="thH">盤中族群</h2><span id="thNote" class="muted small"></span></div>
     <ol id="thList" class="th-list"></ol>
   </section>
 
-  <div class="iv">
-    <section class="card iv-stocks" aria-labelledby="stH">
+  <div class="iv" id="iv">
+    <section id="stSec" class="card iv-stocks" aria-labelledby="stH">
       <div class="row-between"><h2 class="sec-title" id="stH">自選股</h2><span id="stNote" class="muted small"></span></div>
       <ol id="stList" class="st-list"><li class="empty">載入中…</li></ol>
-      <p class="muted small iv-foot" title="關掉這頁時插件每 3 分鐘在背景檢查，碰到停損、計畫價位、提醒價就通知。預估量比用目前成交量推估全天，開盤 15 分鐘後才估。">曲線：虛線是平盤，淡線是支撐、壓力。價格來自證交所（約延遲 5 秒，每分鐘更新），個股前段曲線來自 Yahoo 5 分鐘線，指數曲線與成交金額來自證交所每分鐘走勢。委買委賣是最佳五檔的張數合計，只代表掛單，掛單隨時會撤。法人、融資融券收盤後才有。</p>
+      <p class="muted small iv-foot" title="關掉這頁時插件每 30 秒在背景檢查，碰到停損、計畫價位、提醒價就通知。預估量比用目前成交量推估全天，開盤 15 分鐘後才估。">曲線：虛線是平盤，淡線是支撐、壓力。價格來自證交所，約延遲 5 秒，每 20 秒更新；證交所不給查時會自動放慢。電腦沒開的時段用 Yahoo 5 分鐘線補。市場是用約 150 檔估的全部股票平均，不是加權指數；同業是同類股成交值最大的幾檔，最多 15 檔。過去的比例來自 2024 到 2026 年成交最大的 119 檔，冷門股不一定適用。委買委賣是最佳五檔的張數合計，只代表掛單，掛單隨時會撤。法人、融資融券收盤後才有。</p>
     </section>
 
+    <div class="iv-side">
+    <section id="logSec" class="card iv-log" aria-labelledby="logH">
+      <h2 class="sec-title" id="logH">今天盤中記事</h2>
+      <div id="log"><p class="muted small">載入中…</p></div>
+    </section>
     <section class="card iv-chat" aria-labelledby="chH">
       <div class="row-between"><h2 class="sec-title" id="chH">股版盤中閒聊</h2></div>
       <div id="chLive" class="ch-live">
@@ -51,6 +64,7 @@
         <p class="muted small iv-foot">即時彈幕是「股版閒聊彈幕」網站本身（<a href="https://ptt-danmaku.stockchat88.workers.dev/" target="_blank" rel="noopener">在新分頁開啟</a>），推文即時捲動，右上角齒輪可以調速度與字體。網友發言只看氣氛，不是資訊來源。</p>
       </div>
     </section>
+    </div>
   </div>
 </div>
 <script type="module" src="intraday.js"></script>

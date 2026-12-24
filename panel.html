@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>盤中側邊欄</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/live.css">
+<link rel="stylesheet" href="styles/panel.css">
+</head>
+<body>
+<header class="pn-top">
+  <div class="pn-h">
+    <h1 id="title">盤中</h1>
+    <div class="pn-b"><button id="pip" type="button" title="打開盤中頁，再按一下就會開浮在其他軟體上面的小窗">小窗</button><button id="full" type="button" title="盤中頁：較大的曲線、族群、股版彈幕">整頁</button></div>
+  </div>
+  <p id="status" class="pn-st num" role="status">載入中…</p>
+</header>
+<main class="pn">
+  <section aria-label="大盤"><div id="idx"></div><p id="sum" class="pn-sum"></p></section>
+  <section id="preSec" aria-labelledby="preH" hidden><h2 id="preH">開盤前</h2><div id="pre"></div></section>
+  <section id="stSec" aria-labelledby="stH"><h2 id="stH">我的股票</h2><ul id="list" class="lv-list"><li class="muted small">載入中…</li></ul></section>
+  <section id="logSec" aria-labelledby="logH"><h2 id="logH">今天盤中記事</h2><div id="log"></div></section>
+  <p class="pn-note">報價來自證交所，約延遲 5 秒。市場是用約 150 檔估的全部股票平均，不是加權指數；同業是同類股成交值最大的幾檔，最多 15 檔。過去的比例來自 2024 到 2026 年成交最大的 119 檔，冷門股不一定適用。</p>
+  <div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div>
+</main>
+<script type="module" src="panel.js"></script>
+</body>
+</html>

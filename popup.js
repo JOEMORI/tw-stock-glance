@@ -5,6 +5,7 @@ import { getCachedStock } from './lib/api.js';
 import { analyze, priceDigits } from './lib/indicators.js';
 import { readDetail } from './lib/market.js';
 import { patchData } from './lib/patch.js';
+import { openTab } from './lib/open-tab.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const open = (hash = '') => chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') + hash });
@@ -14,6 +15,12 @@ document.getElementById('easy').addEventListener('click', () => chrome.tabs.crea
 document.getElementById('radar').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('radar.html') }));
 document.getElementById('weekly').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') }));
 document.getElementById('plan').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('plan.html') }));
+
+document.getElementById('intraday').addEventListener('click', () => openTab('intraday.html'));
+document.getElementById('pip').addEventListener('click', () => openTab('intraday.html#pip'));
+const side = document.getElementById('side');
+side.hidden = !chrome.sidePanel?.open;
+side.addEventListener('click', async () => { await chrome.sidePanel.open({ windowId: (await chrome.windows.getCurrent()).id }); window.close(); });
 
 async function init() {
   const { convention } = await getSettings();
