@@ -30,6 +30,7 @@ import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
+import { MAPS, mapOf, mapHTML, mapsWith } from './lib/group-map.js';
 import { initPicker } from './lib/pick-ui.js';
 import { EVENTS } from './lib/event-templates.js';
 import { groupIds, measure } from './lib/event-track.js';
@@ -261,11 +262,13 @@ async function renderThemes() {
   const contentTabs = ['stage', 'clusters', 'valid', 'how'];
   $('trBody').hidden = !contentTabs.includes(tab);
   $('rotPanel').hidden = tab !== 'rotation';
+  $('mapPanel').hidden = tab !== 'map';
   $('chainPanel').hidden = tab !== 'chain';
   $('sectorPanel').hidden = tab !== 'sectors';
   $('groupPanel').hidden = tab !== 'groups';
   if (tab === 'rotation') { renderRotation(); return; }
   if (tab === 'sectors') { sectorsUI.render(); return; }
+  if (tab === 'map') { renderMap(); return; }
   if (tab === 'chain') { renderChain(); return; }
   if (tab === 'groups') { renderGroups(); return; }
   const d = state.themes;
@@ -479,6 +482,25 @@ $('chainPanel').addEventListener('click', (e) => {
   if (b) open(b.dataset.open);
 });
 
+// ---------- 族群圖解（lib/group-map.js） ----------
+async function renderMap() {
+  const mine = new Set(state.watch);
+  const m = mapOf(state.mapName) || state.watch.map((id) => mapsWith(id)[0]).find(Boolean) || mapOf('機器人');
+  state.mapName = m.name;
+  $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
+  const mk = state.healthMkt || state.market;
+  const k = mk?.dates?.length >= 30 ? await chainCalc().catch(() => null) : null; // 行情還沒下載完就先只看文字
+  if (state.mapName !== m.name) return; // 等行情時又換了族群
+  $('mapNote').textContent = k ? `行情 ${md(mk.dates.at(-1))}` : '行情下載完會加上近 5 日強弱';
+  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, mine, calc: k?.calc, link: (id) => trLink(id, nameOf(id)) });
+}
+$('mapPanel').addEventListener('click', (e) => {
+  const g = e.target.closest('[data-map]');
+  if (g) { state.mapName = g.dataset.map; renderMap(); if (g.classList.contains('gmap-go')) $('mapPick').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  const b = e.target.closest('[data-open]');
+  if (b) open(b.dataset.open);
+});
+
 // ---------- 集團股 ----------
 async function renderGroups() {
   const doc = await loadGroups();
@@ -668,6 +690,7 @@ $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data
 // 從別頁連過來：#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
 const [hk, hv] = location.hash.slice(1).split('=');
 if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="chain"]').click(); }, 0); }
+else if (hk === 'map') { state.mapName = decodeURIComponent(hv || ''); setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="map"]').click(); }, 0); }
 else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="groups"]').click(); }, 0); }
 else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); }, 0); // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
 else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
