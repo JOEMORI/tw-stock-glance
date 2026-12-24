@@ -1,7 +1,7 @@
 // 盤中：node tests/intraday.test.mjs。fixture 是 2026-12-07 10:54 從證交所基本市況報導存下的真實回應。
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { depthRatio, depthText, turnoverEst, turnoverText, parseFmtqik, turnoverRef, themeBoard, fetchQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
+import { depthRatio, depthText, turnoverEst, turnoverText, parseFmtqik, turnoverRef, themeBoard, fetchQuotes, todayQuotes, parseMisOhlc, parseYahooIntraday, addTicks, mergeCurve, sparkSVG, parseMis, misURLs, inSession, volFraction, estVolume, liveRow, liveBoard, planCtx, freshEvents, nextLiveTime, twClock } from '../lib/intraday.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -10,6 +10,18 @@ async function test(name, fn) {
 }
 const tw = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h - 8, mi); // 台灣時間 → 毫秒
 const q = parseMis(JSON.parse(fs.readFileSync(new URL('./fixtures/mis_20261207.json', import.meta.url), 'utf8')));
+
+console.log('沒開盤的日子');
+await test('交易所回的是前一個交易日的報價時，不拿來發提醒', () => {
+  const ids = Object.keys(q).filter((k) => !/^[to]00$/.test(k));
+  assert.ok(ids.length);
+  assert.deepEqual(Object.keys(todayQuotes(q, tw(2026, 12, 7, 10, 54))), Object.keys(q));
+  const off = todayQuotes(q, tw(2026, 12, 8, 9, 5));
+  assert.equal(Object.keys(off).length, 0);
+  const id = ids.find((k) => q[k].price), rows = (qs, now) => liveBoard([id], { [id]: { name: id } }, qs, { now, alerts: { [id]: { above: 0.01 } } });
+  assert.equal(freshEvents(rows(q, tw(2026, 12, 8, 9, 5)), {}, '2026-12-08').fresh.length > 0, true); // 沒過濾就會誤報
+  assert.equal(freshEvents(rows(off, tw(2026, 12, 8, 9, 5)), {}, '2026-12-08').fresh.length, 0);
+});
 
 console.log('解析');
 await test('上市上櫃都有；成交價用最後一筆成交；量是張；查不到的略過', () => {

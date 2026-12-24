@@ -36,7 +36,7 @@ import { loadUsEarnings } from './lib/macro.js';
 import { buildBrief, rsItems, weakItems, rotationItems } from './lib/brief.js';
 import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from './lib/predict.js';
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, settlePreds } from './lib/predlog.js';
-import { inSession, twClock, fetchQuotes, refOf, liveBoard, planCtx, freshEvents, nextLiveTime, addTicks } from './lib/intraday.js';
+import { inSession, twClock, fetchQuotes, todayQuotes, refOf, liveBoard, planCtx, freshEvents, nextLiveTime, addTicks } from './lib/intraday.js';
 import { getPlans } from './lib/tracking.js';
 
 const DAILY = 'daily-refresh';
@@ -411,7 +411,7 @@ async function intradayCheck() {
   const all = [...new Set([...holds.map((h) => h.id), ...Object.keys(pc), ...ids])];
   if (!all.length) return;
   const refs = Object.fromEntries(all.map((id) => [id, ivRef[id] || { name: stockinfo?.map?.[id]?.name || id, type: stockinfo?.map?.[id]?.type || '' }]));
-  const quotes = await fetchQuotes([{ id: 't00', type: 'twse' }, { id: 'o00', type: 'tpex' }, ...all.map((id) => ({ id, type: refs[id].type }))]);
+  const quotes = todayQuotes(await fetchQuotes([{ id: 't00', type: 'twse' }, { id: 'o00', type: 'tpex' }, ...all.map((id) => ({ id, type: refs[id].type }))]));
   // 盤中頁的走勢曲線用：沒開頁面時也每 3 分鐘記一點
   const { ivTicks } = await chrome.storage.local.get('ivTicks');
   await chrome.storage.local.set({ ivTicks: addTicks(ivTicks, quotes) });
