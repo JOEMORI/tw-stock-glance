@@ -12,7 +12,7 @@ import { THEMES } from './lib/sectors.js';
 import { googleNews } from './lib/gnews.js';
 import { CATS, buildIntel, fetchInsider, impactText } from './lib/intel.js';
 import { $, esc, fmtP, sPct, tone, md, ymd } from './lib/format.js';
-import { loadThemes, stageHTML, clustersHTML, gapsHTML, validHTML, howHTML } from './lib/theme-ui.js';
+import { loadThemes, STAGE, dots, stageHTML, clustersHTML, gapsHTML, validHTML, howHTML } from './lib/theme-ui.js';
 import { THEME_DEFS } from './lib/themes.js';
 import { pttThemes } from './lib/ptt.js';
 import { whisperWatch } from './lib/whisper.js';
@@ -30,7 +30,8 @@ import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
-import { MAPS, mapOf, mapHTML, mapsWith } from './lib/group-map.js';
+import { MAPS, mapOf, mapsWith } from './lib/group-map.js';
+import { mapHTML, eventMapsHTML } from './lib/group-ui.js';
 import { initPicker } from './lib/pick-ui.js';
 import { EVENTS } from './lib/event-templates.js';
 import { groupIds, measure } from './lib/event-track.js';
@@ -257,34 +258,37 @@ $('refresh').addEventListener('click', async () => {
 
 // ---------- 題材雷達 ----------
 const trLink = (id, name) => `<button type="button" class="nm linklike" data-open="${id}">${esc(name)}</button>`;
+// 四個分頁：強弱（輪動、階段、成分股與法人）、圖解（族群圖解、官方產業鏈）、集團股、驗證與說明
+const TR_PANEL = { power: 'powerPanel', map: 'mapPanel', groups: 'groupPanel', check: 'checkPanel' };
+function setTr(t) {
+  state.trTab = t;
+  $('trTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.tr === t)));
+  renderThemes();
+}
 async function renderThemes() {
-  const tab = state.trTab || 'stage';
-  const contentTabs = ['stage', 'clusters', 'valid', 'how'];
-  $('trBody').hidden = !contentTabs.includes(tab);
-  $('rotPanel').hidden = tab !== 'rotation';
-  $('mapPanel').hidden = tab !== 'map';
-  $('chainPanel').hidden = tab !== 'chain';
-  $('sectorPanel').hidden = tab !== 'sectors';
-  $('groupPanel').hidden = tab !== 'groups';
-  if (tab === 'rotation') { renderRotation(); return; }
-  if (tab === 'sectors') { sectorsUI.render(); return; }
-  if (tab === 'map') { renderMap(); return; }
-  if (tab === 'chain') { renderChain(); return; }
+  const tab = (state.trTab ||= 'power');
+  for (const [k, id] of Object.entries(TR_PANEL)) $(id).hidden = k !== tab;
+  $('mapBar').hidden = tab !== 'map';
+  if (tab === 'map') { renderMapPanel(); return; }
   if (tab === 'groups') { renderGroups(); return; }
-  const d = state.themes;
-  if (!d) {
+  const d = state.themes, none = '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
+  if (tab === 'check') {
     // 新族群的本機部分不需要 GitHub 的資料
-    const local = tab === 'clusters' ? gapsHTML(gapsNow(), state.info, trLink) : '';
-    $('trBody').innerHTML = local || '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
+    $('clusterBody').innerHTML = d ? clustersHTML(d, state.info, trLink, gapsNow()) : gapsHTML(gapsNow(), state.info, trLink) || none;
+    $('validBody').innerHTML = d ? validHTML(d) : none;
+    $('howBody').innerHTML = howHTML();
     return;
   }
+  renderRotation();
+  sectorsUI.render();
+  if (!d) { $('stageBody').innerHTML = none; $('trNote').textContent = ''; return; }
   const late = pipelineNotice(d.builtAt, lastReadyTime(), closedName);
   $('trNote').classList.toggle('late', !!late.level);
   $('trNote').textContent = `${late.level ? `已 ${late.behind} 個交易日沒更新・` : ''}資料日期 ${md(d.date)} · 更新於 ${new Date(d.builtAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
-  const open = [...$('trBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
-  $('trBody').innerHTML = tab === 'clusters' ? clustersHTML(d, state.info, trLink, gapsNow()) : tab === 'valid' ? validHTML(d) : tab === 'how' ? howHTML() : stageHTML(d, state.info, trLink, state.ptt);
-  $('trBody').querySelectorAll('details[data-key]').forEach((x) => { if (open.includes(x.dataset.key)) x.open = true; });
-  if (tab === 'stage' && state.ptt === undefined) loadPtt();
+  const open = [...$('stageBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key); // 重畫時保留展開狀態
+  $('stageBody').innerHTML = stageHTML(d, state.info, trLink, state.ptt, { calm: false }); // 平靜的已經在上面那張表
+  $('stageBody').querySelectorAll('details[data-key]').forEach((x) => { if (open.includes(x.dataset.key)) x.open = true; });
+  if (state.ptt === undefined) loadPtt();
 }
 // PTT 從你的瀏覽器直接讀（GitHub 那邊被擋），快取 3 小時；讀不到就只顯示搜尋連結。
 async function loadPtt() {
@@ -295,15 +299,9 @@ async function loadPtt() {
     const names = { ...(state.themes?.names || {}), ...Object.fromEntries(Object.entries(state.info || {}).map(([k, v]) => [k, v.name])) };
     state.ptt = await pttThemes(THEME_DEFS, names);
   } catch (e) { state.ptt = null; }
-  if ((state.trTab || 'stage') === 'stage') renderThemes();
+  if (state.trTab === 'power') renderThemes();
 }
-$('trTabs').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-tr]');
-  if (!b) return;
-  state.trTab = b.dataset.tr;
-  $('trTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-  renderThemes();
-});
+$('trTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tr]'); if (b) setTr(b.dataset.tr); });
 
 // ---------- 今天可以注意 ----------
 async function loadWatch(force = false) {
@@ -384,8 +382,9 @@ function gapsNow() {
 
 // ---------- 題材輪動（四象限） ----------
 const QCOL = { lead: '--up', weak: '--ma1', lag: '--down', improve: '--ma2' };
+const stageTag = (x) => (!x ? '<span class="muted small" title="新加入名單，下次整理後才有">–</span>' : `${x.stage === '平靜' ? '<span class="muted small">平靜</span>' : `<span class="rot-s" style="--c:${STAGE[x.stage]?.c || 'var(--muted)'}" title="${esc(STAGE[x.stage]?.t || '')}">${esc(x.stage)}</span>`} ${dots(x)}`);
 function renderRotation() {
-  const m = state.market;
+  const m = state.healthMkt || state.market;
   if (!m || m.dates.length < 30) { $('rotList').innerHTML = '<p class="empty">全市場行情下載中，完成後才會出現。</p>'; return; }
   let rot, rs;
   try { rot = rotation(m, THEMES); rs = rsRanks(m); } catch (e) { $('rotList').innerHTML = `<p class="empty">計算失敗：${esc(e.message)}</p>`; return; }
@@ -399,10 +398,14 @@ function renderRotation() {
   const was = (t) => (t.trail?.length ? quadOf(t.trail[0].L, t.trail[0].M) : null);
   const rows = rot.map((t) => ({ t, before: was(t) })).sort((a, b) => ((b.before && b.before !== b.t.quad) - (a.before && a.before !== a.t.quad)) || RANK[a.t.quad] - RANK[b.t.quad] || (b.t.ex20 ?? 0) - (a.t.ex20 ?? 0));
   const chip = (q) => `<span class="rot-s" style="--c:var(${QCOL[q]})">${QUAD[q].label}</span>`;
+  const stage = Object.fromEntries((state.themes?.themes || []).map((x) => [x.name, x])), k = state.chainCalc?.key?.startsWith(`${m.dates.at(-1)}:`) ? state.chainCalc : null;
+  if (!k && !state.rotWait) { state.rotWait = true; chainCalc().then(() => { if (state.trTab === 'power') renderRotation(); }).catch(() => { /* 算不出來就不顯示 5 日與法人 */ }).finally(() => { state.rotWait = false; }); }
+  const yi = (v) => (v == null ? '–' : `<span class="${tone(v)}">${v >= 0 ? '+' : '−'}${Math.abs(v / 1e8).toFixed(Math.abs(v) >= 1e9 ? 0 : 1)} 億</span>`);
   $('rotList').innerHTML = rows.map(({ t, before }) => {
+    const r = k?.calc(t.ids), name = mapOf(t.name) ? `<button type="button" class="nm linklike" data-map="${esc(t.name)}" title="看圖解">${esc(t.name)}</button>` : esc(t.name);
     const top = t.ids.filter((id) => rs[id]).sort((a, b) => rs[b].rs - rs[a].rs).slice(0, 3);
     const moved = before && before !== t.quad;
-    return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${esc(t.name)}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、') || '–'}</td></tr>`;
+    return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${name}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num">${r ? `<span class="${tone(r.ex5)}">${sPct(r.ex5, 1)}</span>` : '–'}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="num">${k?.flow ? yi(r?.amt) : '–'}</td><td class="l">${stageTag(stage[t.name])}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、')}</td></tr>`;
   }).join('');
 }
 // ---------- 今日異常 ----------
@@ -482,23 +485,40 @@ $('chainPanel').addEventListener('click', (e) => {
   if (b) open(b.dataset.open);
 });
 
-// ---------- 族群圖解（lib/group-map.js） ----------
+// ---------- 圖解：族群圖解（lib/group-map.js、group-ui.js）與官方產業鏈 ----------
+const mapOpen = (name) => { state.mapMode = 'map'; state.mapName = name; setMk('theme'); setTr('map'); };
+function renderMapPanel() {
+  const mode = (state.mapMode ||= 'map');
+  $('mapMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === mode)));
+  $('mapView').hidden = mode !== 'map';
+  $('chainPanel').hidden = $('chainNote').hidden = mode !== 'chain';
+  $('mapNote').hidden = mode !== 'map';
+  if (mode === 'chain') renderChain(); else renderMap();
+}
+$('mapMode').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { state.mapMode = b.dataset.v; renderMapPanel(); } });
+// 大事拆解每種範本的過去成績，以及近 45 天有沒有發生。只讀已經存下來的，不另外抓新聞
+async function eventInfo() {
+  state.evHist ||= await loadEventHistory();
+  state.evLog ||= await getEventLog();
+  const act = activeEvents(state.evLog, state.evHist), out = {};
+  for (const ev of EVENTS) out[ev.id] = { rec: record(ev, state.evHist, state.evLog), active: act.find((x) => x.ev.id === ev.id) || null };
+  return out;
+}
 async function renderMap() {
   const mine = new Set(state.watch);
   const m = mapOf(state.mapName) || state.watch.map((id) => mapsWith(id)[0]).find(Boolean) || mapOf('機器人');
   state.mapName = m.name;
   $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
   const mk = state.healthMkt || state.market;
-  const k = mk?.dates?.length >= 30 ? await chainCalc().catch(() => null) : null; // 行情還沒下載完就先只看文字
+  const [k, events] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null)]); // 行情還沒下載完就先只看文字
   if (state.mapName !== m.name) return; // 等行情時又換了族群
   $('mapNote').textContent = k ? `行情 ${md(mk.dates.at(-1))}` : '行情下載完會加上近 5 日強弱';
-  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, mine, calc: k?.calc, link: (id) => trLink(id, nameOf(id)) });
+  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, link: (id) => trLink(id, nameOf(id)) });
 }
-$('mapPanel').addEventListener('click', (e) => {
+$('trCard').addEventListener('click', (e) => {
   const g = e.target.closest('[data-map]');
-  if (g) { state.mapName = g.dataset.map; renderMap(); if (g.classList.contains('gmap-go')) $('mapPick').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-  const b = e.target.closest('[data-open]');
-  if (b) open(b.dataset.open);
+  if (g) { mapOpen(g.dataset.map); if (!g.closest('#mapPick')) $('trCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (e.target.closest('[data-goto-event]')) { e.preventDefault(); setMk('event'); window.scrollTo({ top: 0 }); return; }
 });
 
 // ---------- 集團股 ----------
@@ -578,12 +598,12 @@ function paintEvents() {
     return `<details class="ev" data-key="${key}"${(first ? i === 0 : was.has(key)) ? ' open' : ''}><summary><b>${esc(ev.name)}</b><span class="muted small num">${md(x.date)}・${x.n} 家媒體</span>${own.length ? '<span class="small">有你的自選股</span>' : ''}<span class="ev-tag">${evRec(x.rec)}</span></summary>
       ${evNews([...(x.heads || []), ...(x.latest || [])].slice(0, 5))}
       ${own.length ? `<p class="small"><b>你的自選股：</b>${esc(own.join('、'))}</p>` : ''}
-      <p><b>卡住哪個環節：</b>${esc(ev.stuck)}</p>
+      <p><b>卡住哪個環節：</b>${esc(ev.stuck)}</p>${eventMapsHTML(ev.id, { esc })}
       <div class="ev-sides">${evSide('hurt', ev.hurt, r, mine)}${evSide('help', ev.help, r, mine)}
         <div class="ev-side"><h4>什麼情況代表推論錯了</h4><ul class="ev-wrong">${ev.wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
         <div class="ev-side"><h4>對答案</h4>${evScore(r)}</div></div>
     </details>`;
-  }).join('') : '<p class="empty">近 45 天沒有符合的大事。</p>') + (off.length ? `<h3 class="tr-sub">也發生了，但推論過去沒用</h3><p class="muted small">20 天後的結果沒有比亂猜好，所以只留新聞，不列股票。</p>${off.map((x) => `<div class="ev-off"><p><b>${esc(x.ev.name)}</b> <span class="muted small num">${md(x.date)}・${x.n} 家媒體・${evRec(x.rec)}</span></p>${evNews((x.heads || []).slice(0, 2))}</div>`).join('')}` : '');
+  }).join('') : '<p class="empty">近 45 天沒有符合的大事。</p>') + (off.length ? `<h3 class="tr-sub">也發生了，但推論過去沒用</h3><p class="muted small">20 天後的結果沒有比亂猜好，所以只留新聞，不列股票。族群按鈕是讓你看產業關係，不是推論。</p>${off.map((x) => `<div class="ev-off"><p><b>${esc(x.ev.name)}</b> <span class="muted small num">${md(x.date)}・${x.n} 家媒體・${evRec(x.rec)}</span></p>${evNews((x.heads || []).slice(0, 2))}${eventMapsHTML(x.ev.id, { esc })}</div>`).join('')}` : '');
 }
 function paintEvTpl() {
   const h = state.evHist;
@@ -601,7 +621,7 @@ function paintEvTpl() {
 }
 $('evScan').addEventListener('click', () => renderEvents({ force: true }));
 $('evTpl').addEventListener('click', (e) => { const tr = e.target.closest('[data-ev]'); if (tr) { state.evOne = state.evOne === tr.dataset.ev ? null : tr.dataset.ev; paintEvTpl(); if (state.evOne) $('evOne').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
-$('evBody').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
+$('evBody').addEventListener('click', (e) => { const g = e.target.closest('[data-map]'); if (g) { mapOpen(g.dataset.map); window.scrollTo({ top: 0 }); return; } const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
 
 // ---------- 大盤體質明細與資料品質 ----------
 function renderHealth(m = state.healthMkt || state.market) {
@@ -659,8 +679,8 @@ init();
 // 題材輪動下方的提示：跳到題材雷達的「可能的新族群」
 $('rotGap').addEventListener('click', (e) => {
   if (!e.target.closest('[data-gaps]')) return;
-  $('trTabs').querySelector('[data-tr="clusters"]')?.click();
-  $('trTabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTr('check');
+  $('trCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
 // ---------- 族群與法人（3.0 從收盤速覽搬來） ----------
@@ -687,11 +707,11 @@ function setMk(t) {
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
 }
 $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) { setMk(b.dataset.mk); history.replaceState(null, '', '#' + b.dataset.mk); } });
-// 從別頁連過來：#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
+// 從別頁連過來：#map=族群名稱、#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
 const [hk, hv] = location.hash.slice(1).split('=');
-if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="chain"]').click(); }, 0); }
-else if (hk === 'map') { state.mapName = decodeURIComponent(hv || ''); setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="map"]').click(); }, 0); }
-else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); $('trTabs').querySelector('[data-tr="groups"]').click(); }, 0); }
+if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { state.mapMode = 'chain'; setMk('theme'); setTr('map'); }, 0); }
+else if (hk === 'map') setTimeout(() => mapOpen(decodeURIComponent(hv || '')), 0);
+else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); setTr('groups'); }, 0); }
 else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); }, 0); // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
 else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
-else if (['market', 'theme', 'news', 'event'].includes(hk)) setTimeout(() => { setMk(hk); if (hk === 'theme' && hv === 'rotation') $('trTabs').querySelector('[data-tr="rotation"]').click(); }, 0);
+else if (['market', 'theme', 'news', 'event'].includes(hk)) setTimeout(() => { setMk(hk); }, 0);

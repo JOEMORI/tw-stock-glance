@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/dashboard.css">
 <link rel="stylesheet" href="styles/panels.css">
+<link rel="stylesheet" href="styles/gmap.css">
 </head>
 <body>
 <div class="wrap">
@@ -123,6 +124,7 @@
           <span id="sChg" class="num"></span>
           <button id="sWatch" class="btn" type="button" hidden>＋ 加入自選股</button>
           <button id="sObs" class="btn" type="button" hidden>＋ 觀察</button>
+          <button id="sPlace" class="btn" type="button" title="在產業鏈的哪一段、上下游是誰" hidden></button>
           <button id="sAi" class="btn" type="button" title="把這檔的數字、公告和新聞整理成一段文字，貼到 ChatGPT 或 Claude">整理給 AI</button>
         </div>
         <div id="keyNums" class="key-nums num" aria-label="重點數字"></div>
@@ -232,6 +234,10 @@
         <div class="row-between" style="margin-top:18px"><h3>近期新聞</h3><div id="newsSeg" class="seg" role="group" aria-label="新聞範圍"><button type="button" data-v="cur" aria-pressed="true">本股</button><button type="button" data-v="rel" aria-pressed="false">關聯公司</button><button type="button" data-v="all" aria-pressed="false">全部自選股</button></div></div>
         <p id="newsNote" class="muted small"></p>
         <ul id="news" class="news"></ul>
+      </section>
+      <section class="card" id="secPlace" data-tab="rel">
+        <div class="row-between"><h3>在產業的位置</h3><span id="placeNote" class="muted small"></span></div>
+        <div id="placeBody"></div>
       </section>
       <section class="card" id="secRel" data-tab="rel">
         <div class="row-between">

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="styles/base.css">
 <link rel="stylesheet" href="styles/dashboard.css">
 <link rel="stylesheet" href="styles/radar.css">
+<link rel="stylesheet" href="styles/gmap.css">
 </head>
 <body>
 <div class="wrap">
@@ -61,39 +62,50 @@
   </div>
 
   <section class="card tr" id="trCard" data-mk-panel="theme" hidden>
-    <div class="row-between"><h2 class="sec-title">題材中心</h2><span id="trNote" class="muted small"></span></div>
-    <p class="muted small">把題材熱度、相對大盤的輪動、產業資金和驗證資料放在同一區。各分頁使用同一組全市場行情，不重複呈現相似的題材摘要。</p>
-    <div id="trTabs" class="cat-seg" role="tablist">
-      <button type="button" data-tr="stage" aria-pressed="true">題材階段</button>
-      <button type="button" data-tr="rotation" aria-pressed="false">輪動強弱</button>
-      <button type="button" data-tr="sectors" aria-pressed="false">族群與法人</button>
-      <button type="button" data-tr="map" aria-pressed="false">族群圖解</button>
-      <button type="button" data-tr="chain" aria-pressed="false">產業鏈</button>
-      <button type="button" data-tr="groups" aria-pressed="false">集團股</button>
-      <button type="button" data-tr="clusters" aria-pressed="false">可能的新族群</button>
-      <button type="button" data-tr="valid" aria-pressed="false">訊號驗證</button>
-      <button type="button" data-tr="how" aria-pressed="false">怎麼看</button>
-    </div>
-    <div id="trBody"></div>
-    <div id="rotPanel" hidden>
-      <div class="row-between"><h3 class="sub-title">題材輪動：哪些題材正在變強、哪些開始退潮</h3><span id="rotNote" class="muted small"></span></div>
-      <p class="muted small ww-sub">以題材成分股每日平均報酬和全市場比較，分成領先、轉弱、改善、落後。最近 5 天換了狀態的題材排在最前面。</p>
-      <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>近 20 日比大盤</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
+    <div class="tr-head"><h2 class="sec-title">題材與產業</h2>
+      <div id="trTabs" class="cat-seg" role="tablist" aria-label="題材與產業分頁">
+        <button type="button" data-tr="power" aria-pressed="true">強弱</button>
+        <button type="button" data-tr="map" aria-pressed="false">圖解</button>
+        <button type="button" data-tr="groups" aria-pressed="false">集團股</button>
+        <button type="button" data-tr="check" aria-pressed="false">驗證與說明</button>
+      </div>
+      <div id="mapBar" class="gmap-bar" hidden><div id="mapMode" class="seg" role="group" aria-label="圖解種類"><button type="button" data-v="map" aria-pressed="true">族群圖解</button><button type="button" data-v="chain" aria-pressed="false">官方產業鏈</button></div><span id="mapNote" class="muted small"></span></div></div>
+    <div id="powerPanel">
+      <div class="row-between"><h3 class="sub-title">每個題材現在強不強</h3><span id="rotNote" class="muted small"></span></div>
+      <p class="muted small ww-sub">成分股每日平均報酬和全市場比較，分成領先、轉弱、改善、落後；最近 5 天換了狀態的排最前面。階段看的是新聞、營收、籌碼、美股、放量等訊號。</p>
+      <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>5 日比大盤</th><th>20 日比大盤</th><th>法人 5 日</th><th class="l">階段</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
       <p id="rotGap" class="rot-gap small" hidden></p>
+      <div class="row-between"><h3 class="sub-title">有動靜的題材</h3><span id="trNote" class="muted small"></span></div>
+      <div id="stageBody"></div>
+      <div id="secSectors">
+        <div class="row-between">
+          <div><h3 class="sub-title">成分股與法人</h3><span id="secNote" class="muted small"></span></div>
+          <div class="row-gap">
+            <div id="secTab" class="seg" role="group" aria-label="檢視"></div>
+            <div id="secMode" class="seg" role="group" aria-label="族群分類"></div>
+            <div id="flowWho" class="seg" role="group" aria-label="法人"></div>
+            <div id="secPeriod" class="seg" role="group" aria-label="期間"></div>
+          </div>
+        </div>
+        <div id="flowBody" class="flow-body" hidden></div>
+        <p id="flowFoot" class="note" hidden>金額是買賣超張數乘以當天收盤價，資料來自證交所、櫃買中心每天公布的三大法人買賣超，不代表後續漲跌，也不構成投資建議。</p>
+        <div class="sec-body" id="secPrice"><div id="secList" class="sec-list"></div><div class="sec-members"><h3 id="secSelName"></h3><div class="table-box"><table class="tbl num"><thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th></tr></thead><tbody id="secMembers"></tbody></table></div></div></div>
+      </div>
     </div>
     <div id="mapPanel" hidden>
-      <div class="row-between"><h3 class="sub-title">族群圖解：誰在哪一段、會影響誰</h3><span id="mapNote" class="muted small"></span></div>
-      <div id="mapPick" class="cat-seg" role="group" aria-label="選擇族群"></div>
-      <div id="mapBody"></div>
-      <p class="muted small">公司定位依主要業務整理（2026/12），每段只列代表公司。影響方向與未來方向是依產業關係和公開資料的推論，沒有驗證過股價，不是買賣訊號。</p>
-    </div>
-    <div id="chainPanel" hidden>
-      <div class="row-between"><h3 class="sub-title">產業鏈：資金在上中下游的哪一段</h3><span id="chainNote" class="muted small"></span></div>
+      <div id="mapView">
+        <div id="mapPick" class="cat-seg" role="group" aria-label="選擇族群"></div>
+        <div id="mapBody"></div>
+        <p class="muted small">公司定位依主要業務整理（2026/12），每段只列代表公司。影響方向與未來方向是依產業關係和公開資料的推論，沒有驗證過股價，不是買賣訊號。</p>
+      </div>
+      <div id="chainPanel" hidden>
+      <div class="row-between"><h3 class="sub-title">官方產業鏈：資金在上中下游的哪一段</h3><span id="chainNote" class="muted small"></span></div>
       <p class="muted small ww-sub">分類來自櫃買中心的產業價值鏈平台。每個環節看近 5 日比大盤多漲多少、是整個環節都在漲，還是只有成交金額前三名在漲。</p>
       <h4 class="tr-sub">正在擴散的環節</h4>
       <div id="chainHot" class="chain-hot"></div>
       <label class="chain-sel">看一個產業 <select id="chainSel" aria-label="選擇產業"></select></label>
       <div id="chainBody"></div>
+      </div>
     </div>
     <div id="groupPanel" hidden>
       <div class="row-between"><h3 class="sub-title">集團股：哪些股票背後是同一個集團</h3><span id="grpNote" class="muted small"></span></div>
@@ -106,21 +118,13 @@
       <div id="grpBody" class="grp-grid"></div>
       <p class="muted small">粗框是你的自選股。同集團不代表會一起漲：近一年同集團股票扣掉大盤後的漲跌相關只有 0.14，同產業是 0.11。「集團作帳」也沒看到效果：2024 年以來 11 個季底，最後 10 個交易日集團股平均和大盤幾乎一樣（差 −0.01%），11 次只有 5 次贏。以現在的名單回推，僅供參考。</p>
     </div>
-    <div id="sectorPanel" hidden>
-      <div id="secSectors">
-        <div class="row-between">
-          <div><h3 class="sub-title">族群與法人</h3><span id="secNote" class="muted small"></span></div>
-          <div class="row-gap">
-            <div id="secTab" class="seg" role="group" aria-label="檢視"></div>
-            <div id="secMode" class="seg" role="group" aria-label="族群分類"></div>
-            <div id="flowWho" class="seg" role="group" aria-label="法人"></div>
-            <div id="secPeriod" class="seg" role="group" aria-label="期間"></div>
-          </div>
-        </div>
-        <div id="flowBody" class="flow-body" hidden></div>
-        <p id="flowFoot" class="note" hidden>金額是買賣超張數乘以當天收盤價，資料來自證交所、櫃買中心每天公布的三大法人買賣超，不代表後續漲跌，也不構成投資建議。</p>
-        <div class="sec-body" id="secPrice"><div id="secList" class="sec-list"></div><div class="sec-members"><h3 id="secSelName"></h3><div class="table-box"><table class="tbl num"><thead><tr><th class="l">股票</th><th>收盤</th><th>今日</th><th>5 日</th><th>20 日</th><th>量比</th><th>外資</th></tr></thead><tbody id="secMembers"></tbody></table></div></div></div>
-      </div>
+    <div id="checkPanel" hidden>
+      <h3 class="sub-title">可能的新族群</h3>
+      <div id="clusterBody"></div>
+      <h3 class="sub-title">訊號過去準不準</h3>
+      <div id="validBody"></div>
+      <h3 class="sub-title">怎麼看</h3>
+      <div id="howBody"></div>
     </div>
   </section>
 

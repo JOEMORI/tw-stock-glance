@@ -287,6 +287,7 @@ export async function themeRadar({ market, sh, names }) {
   // 存檔：每天每個題材的訊號、階段與籃子漲跌（之後算事後表現）
   log[date] = Object.fromEntries(themes.map((t) => [t.name, { sig: t.sig, stage: t.stage, early: t.early, r1: t.r1, news: { en: news[t.name].en?.day ?? null, zh: news[t.name].zh?.day ?? null } }]));
   for (const k of Object.keys(log)) if (k < daysAgo(800)) delete log[k];
+  rebase(log, market, THEME_DEFS);
   await set('tr:log', log);
 
   // 新族群
@@ -294,6 +295,22 @@ export async function themeRadar({ market, sh, names }) {
   for (const c of cl) c.words = await clusterWords(c, names);
 
   return { date, builtAt: new Date().toISOString(), themes, movers: mv.slice(0, 60), clusters: cl, validation: validate(log), retro: retro(hist), finmindCalls: calls };
+}
+
+// 成分股名單改過之後，過去每天的籃子漲跌用現在的名單重算，事後表現才不會前後用不同的籃子。
+// 訊號本身不重算：新聞和美股與名單無關；營收、籌碼、放量是當天用當時的名單記的，畫面有註明。
+export function rebase(log, market, defs) {
+  let n = 0;
+  market.dates.forEach((d, t) => {
+    if (!log[d]) return;
+    for (const def of defs) {
+      const x = log[d][def.name];
+      if (!x) continue;
+      const v = avg(def.ids.map((id) => market.prices[t]?.[id]?.[2]).filter(Number.isFinite));
+      if (v != null) { x.r1 = r2(v * 100); n++; }
+    }
+  });
+  return n;
 }
 
 // ---------- 對答案：各訊號出現後，題材籃子之後 5、20 個交易日的漲跌 ----------

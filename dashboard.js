@@ -9,7 +9,7 @@ import { entryCheck, entryBacktest, priceCheck } from './lib/entry.js';
 import { PLAN_FORM, PLAN_SETTINGS, planCosts, isDefault, formSpec, priceRows, priceTableHTML, planSize, planWarnings, planHTML } from './lib/plan-ui.js';
 import { fundCheck, yrsText, valuePrices } from './lib/fund.js';
 import { loadQuality, earningsQuality, isFinancial } from './lib/quality.js';
-import { loadChains, drivers, singles } from './lib/chain.js';
+import { loadChains, drivers, singles, positions, posName, spreadOf } from './lib/chain.js';
 import { ensureMopsHistory, ensurePeHistory, readPrefix } from './lib/backfill.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
 import { loadBroker, loadBranchDetail, isForeignBroker, brokerPageUrl, branchPageUrl } from './lib/broker.js';
@@ -54,6 +54,8 @@ import { SECTIONS, loadLayout, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { initPeers } from './lib/peers-ui.js';
+import { placeHTML, placeLines } from './lib/group-ui.js';
+import { MAPS, placesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { dayStats, decompose } from './lib/decompose.js';
 import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
@@ -160,7 +162,7 @@ function setTab(t) {
   for (const sec of document.querySelectorAll('#main > section[data-tab]')) sec.classList.toggle('tab-off', sec.dataset.tab !== t);
   for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
   if (t === 'fund') renderQuality(); // 財報三表只在打開這頁時查
-  if (t === 'rel') peersUI.render(); // 只在打開這頁時算
+  if (t === 'rel') renderRel(); // 只在打開這頁時算
   if (t === 'chart') window.dispatchEvent(new Event('resize')); // K 線圖藏起來時寬度是 0，切回來重排
 }
 document.querySelector('.tabs').addEventListener('click', (e) => {
@@ -405,6 +407,31 @@ $('relForm').addEventListener('submit', async (e) => {
 
 // ---------- 同業與集團（lib/peers-ui.js） ----------
 const peersUI = initPeers({ state, nameOf, stockLink });
+// 在產業的位置：有族群圖解的看圖解，沒有的列櫃買中心的官方環節
+async function renderPlace() {
+  const id = state.cur, m = state.market;
+  if (!id || state.tab !== 'rel') return;
+  if (placesOf(id).length) {
+    const day = m?.dates?.length >= 30 ? `${m.dates.at(-1)}:${m.dates.length}` : null;
+    if (day && state.placeCalc?.day !== day) state.placeCalc = { day, calc: spreadOf(m) };
+    $('placeNote').textContent = day ? `行情 ${md(m.dates.at(-1))}` : '';
+    $('placeBody').innerHTML = placeHTML(id, { esc, sPct, tone, nameOf, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, link: (x) => stockLink(x, nameOf(x)) });
+    return;
+  }
+  const pos = positions(await loadChains(), id);
+  if (id !== state.cur) return;
+  const l = pos.filter((p) => p.sub || !pos.some((q) => q.sub && q.chain === p.chain && q.seg === p.seg)), seen = new Set();
+  const uniq = l.filter((p) => !seen.has(posName(p)) && seen.add(posName(p)));
+  $('placeNote').textContent = '';
+  $('placeBody').innerHTML = `<p class="small">這檔不在 ${MAPS.length} 個族群圖解裡。${uniq.length ? `官方分類（櫃買中心產業鏈）的位置：${uniq.slice(0, 6).map((p) => `<a href="radar.html#chain=${esc(p.code)}">${esc(posName(p))}</a>`).join('、')}${uniq.length > 6 ? ` 等 ${uniq.length} 個環節` : ''}。` : '官方產業鏈也沒有收錄它。'}</p>`;
+}
+function renderRel() { renderPlace(); peersUI.render(); }
+function paintPlaceTag() {
+  const l = placesOf(state.cur), b = $('sPlace');
+  b.hidden = !l.length;
+  b.textContent = l.length ? `${[...new Set(l.map((x) => x.m.name))].join('、')}・看位置` : '';
+}
+$('sPlace').addEventListener('click', () => { setTab('rel'); document.querySelector('.jump').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
 function applyPulse() {
   try { state.pulse = pulseOf(state.market, THEMES); } catch (e) { state.pulse = null; }
@@ -425,7 +452,7 @@ async function loadMarket() {
   } catch (e) {
     setStatus('全市場行情：' + e.message, true);
   }
-  peersUI.render();
+  renderRel();
   renderMarketStrip();
   applyPulse();
   refreshEtf();
@@ -698,6 +725,7 @@ function renderMain() {
   $('sName').textContent = nameOf(id);
   $('sWatch').hidden = state.watch.includes(id);
   $('sObs').hidden = state.watch.includes(id) || (state.observe || []).includes(id);
+  paintPlaceTag();
   $('sMeta').textContent = [id, info ? (info.type === 'twse' ? '上市' : info.type === 'tpex' ? '上櫃' : info.type) : '', info?.industries?.join('、')].filter(Boolean).join(' · ');
   // 還沒有這檔的行情時把下面整個藏起來，免得新的名稱底下還是前一檔的內容
   document.body.classList.toggle('no-stock', !a || !!a.empty);
@@ -721,7 +749,7 @@ function renderMain() {
   renderRevenue(a);
   renderNews(a);
   renderRelations();
-  peersUI.render();
+  renderRel();
   renderCalendar();
   renderValuation(a);
   renderShareholding();
@@ -1773,7 +1801,7 @@ async function saveClsOverride(id, cat) {
   await chrome.storage.sync.set({ clsOverride: state.clsOv });
   state.fine = null;
   renderOverview();
-  peersUI.render();
+  renderRel();
 }
 function saveUi(k, v) { state.ui ||= {}; state.ui[k] = v; chrome.storage.local.set({ uiCollapsed: state.ui }).catch(() => {}); }
 function initOverviewTools() {
@@ -2903,6 +2931,7 @@ function packOf(id) {
     cond: cd && { score: cd.score, revMin3: cd.parts.revMin3.v, opChg: cd.parts.opChg.v, gmChg: cd.parts.gmChg.v },
     warns: [...(state.fundSig?.[id] || []).map((x) => x.text), rs != null && rs <= 10 && '走勢在全市場最弱的 10%', cd && cd.score <= 20 && '體質分在最差的 20%', warnTag(warnOf(state.warn, id), state.warn) && warnLine(warnOf(state.warn, id), state.warn)].filter(Boolean),
     chips: ch && { f5: ch.inst?.w5?.f, t5: ch.inst?.w5?.t, f20: ch.inst?.w20?.f, t20: ch.inst?.w20?.t, notes: ch.signals.slice(0, 5).map((x) => x.t) },
+    place: placeLines(id),
     holders: sh.length > 1 ? { big: sh.at(-1).big, chg: sh.at(-1).big - sh.at(-2).big } : null,
     events: (state.cal[id] || []).filter((e) => e.who?.self && daysTo(e.date) >= 0).map((e) => ({ date: e.date, t: e.t })),
     anns: (state.anns || {})[id] || [], news: mergeNews(newsItems(id)).map((n) => ({ date: n.date, title: n.title, source: n.srcs?.[0] || n.source })),
