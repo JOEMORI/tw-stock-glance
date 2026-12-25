@@ -81,7 +81,7 @@ test('個股頁：兩張圖都有的公司列兩段，沒有的回傳空白，�
   const names = (id) => co[id]?.[0] || id, opt = { esc: String, link: names, nameOf: names, mine: new Set(['3017']), calc: null, sPct: String, tone: () => '' };
   assert.deepEqual(placesOf('6805').map((x) => x.m.name), ['散熱', '手機零組件']);
   const h = placeHTML('6805', opt);
-  assert.match(h, /接頭與風扇/); assert.match(h, /摺疊轉軸/); assert.match(h, /和它有關的方向/); assert.match(h, /奇鋐<span class="muted small">（自選）/);
+  assert.match(h, /散熱：富世達在上游的「接頭與風扇」/); assert.match(h, /手機零組件：富世達在中游的「摺疊轉軸」/); assert.match(h, /和它有關的方向/); assert.match(h, /fl-co mine" title="3017，你的自選股/);
   assert.equal(h.match(/600 萬個/g).length, 1); // 兩張圖都有，近況只寫一次
   assert.equal(placeHTML('9999', opt), ''); assert.deepEqual(placeLines('9999'), []);
   for (const id of new Set(MAPS.flatMap(idsOf))) { assert.doesNotMatch(placeHTML(id, opt), /undefined|null|NaN/, id); assert.doesNotMatch(placeLines(id).join(), /undefined|null/, id); }

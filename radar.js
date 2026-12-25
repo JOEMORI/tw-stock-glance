@@ -18,21 +18,24 @@ import { pttThemes } from './lib/ptt.js';
 import { whisperWatch } from './lib/whisper.js';
 import { SKIP_INDUSTRY } from './lib/sectors.js';
 import { rotation, rsRanks, QUAD, quadOf, themeGaps } from './lib/pulse.js';
-import { loadBuiltin, fineAll } from './lib/classify.js';
+import { loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { initSectorsUI } from './lib/sectors-ui.js';
 import { breadthSeries, regime } from './lib/pulse.js';
 import { breadthSummary, marketDataQuality } from './lib/market-health.js';
 import { scanAnomalies, marketDepth, KINDS } from './lib/anomaly.js';
-import { loadChains, positions, posName, spreadOf, SPREAD } from './lib/chain.js';
+import { loadChains, spreadOf, SPREAD } from './lib/chain.js';
 import { readArchive } from './lib/archive.js';
 import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { pipelineNotice } from './lib/freshness.js';
-import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
-import { MAPS, countIds, idsOf, mapOf, mapsWith, placesOf } from './lib/group-map.js';
-import { mapHTML, eventMapsHTML } from './lib/group-ui.js';
-import { netHTML, relHTML, mineHTML, mineCount, parseMapHash } from './lib/group-net.js';
+import { loadGroups, groupOf, groupRows, groupHTML } from './lib/groups.js';
+import { MAPS, countIds, idsOf, mapOf } from './lib/group-map.js';
+import { mapHTML, eventMapsHTML, coHTML, chartNote, gistOf } from './lib/group-ui.js';
+import { chartBy, chartsOf, chartList, inChart, mapsIn } from './lib/flow-map.js';
+import { flowHTML, toHTML, legendHTML, whereText, tagText, selectHTML } from './lib/flow-ui.js';
+import { eventCard, offHTML, warnText } from './lib/event-ui.js';
+import { netHTML, relHTML, mineHTML, mineCount, parseMapHash, shortName } from './lib/group-net.js';
 import { installStockSuggest, rankStocks } from './lib/stock-suggest.js';
 import { loadCoAnns } from './lib/co-anns.js';
 import { coNums } from './lib/co-nums.js';
@@ -263,8 +266,8 @@ $('refresh').addEventListener('click', async () => {
 
 // ---------- 題材雷達 ----------
 const trLink = (id, name) => `<button type="button" class="nm linklike" data-open="${id}">${esc(name)}</button>`;
-// 三個分頁：強弱（輪動、階段、成分股與法人）、集團股、驗證與說明。圖解在 5.3.1 搬到「產業關係」
-const TR_PANEL = { power: 'powerPanel', groups: 'groupPanel', check: 'checkPanel' };
+// 兩個分頁：強弱（輪動、階段、成分股與法人）、驗證與說明。圖解在 5.3.1、集團股在 5.4.0 搬到「產業關係」
+const TR_PANEL = { power: 'powerPanel', check: 'checkPanel' };
 function setTr(t) {
   state.trTab = t;
   $('trTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.tr === t)));
@@ -274,7 +277,6 @@ async function renderThemes() {
   if (state.mk === 'map') { renderMapPanel(); return; }
   const tab = (state.trTab ||= 'power');
   for (const [k, id] of Object.entries(TR_PANEL)) $(id).hidden = k !== tab;
-  if (tab === 'groups') { renderGroups(); return; }
   const d = state.themes, none = '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
   if (tab === 'check') {
     // 新族群的本機部分不需要 GitHub 的資料
@@ -492,42 +494,35 @@ $('chainPanel').addEventListener('click', (e) => {
   if (b) open(b.dataset.open);
 });
 
-// ---------- 產業關係：關係圖（lib/group-net.js）、族群圖解（lib/group-map.js、group-ui.js）與官方產業鏈 ----------
-// focus：從股票找過來的，圖解裡會標出來。換族群時網址跟著換，重新整理或存書籤都回得來
+$('chainFlow').addEventListener('click', () => { mapOpen($('chainSel').value); window.scrollTo({ top: 0 }); });
+
+// ---------- 產業關係：上下游圖（lib/flow-map.js、flow-ui.js）、族群之間的關係（group-net.js）、集團股、哪一段在漲 ----------
+// name：族群名或官方產業鏈代碼，空的就依股票決定；focus：圖上要標出來的股票。換圖時網址跟著換，重新整理或存書籤都回得來
 function mapOpen(name, focus = '') {
-  state.mapMode = 'map'; state.mapName = name; state.mapFocus = focus; state.mapAuto = !mapOf(name); // 沒指定族群就看第一檔自選股的
-  if (mapOf(name)) history.replaceState(null, '', `#map=${encodeURIComponent(name)}${focus ? `:${focus}` : ''}`);
+  Object.assign(state, { mapMode: 'map', mapName: name, mapFocus: focus, mapAuto: !name && !focus });
   setMk('map');
 }
-// 找一檔股票：有圖解就跳到那一段，沒有就列官方產業鏈的位置
-async function mapFind(id) {
-  const l = placesOf(id), hit = $('mapHit'), nm = esc(nameOf(id));
-  if (l.length) { $('mapQ').value = ''; state.mapJump = true; mapOpen((l.find((x) => x.m.name === state.mapName) || l[0]).m.name, id); return; }
-  const seen = new Set(), pos = positions(await loadChains().catch(() => ({ list: [] })), id).filter((p) => !seen.has(posName(p)) && seen.add(posName(p)));
-  hit.innerHTML = `${nm} 不在 ${MAPS.length} 個族群圖解裡。${pos.length ? `官方產業鏈的位置：${pos.slice(0, 4).map((p) => `<button type="button" class="link-btn" data-code="${esc(p.code)}">${esc(posName(p))}</button>`).join('、')}` : '官方產業鏈也沒有收錄它。'}`;
-  hit.hidden = false; state.mapFocus = id;
-  $('mapBody').querySelector('.find')?.classList.remove('find');
-  paintMine();
+const mapFind = (id) => { $('mapQ').value = ''; mapOpen('', id); };
+const chartOpt = (chains) => (id) => ({ chains, fine: state.fine, industries: state.info[id]?.industries || [] });
+// 要畫哪張圖：指定的產業裡有這檔就用它，沒有就用這檔自己的；都沒指定看第一檔自選股
+function pickChart(chains) {
+  const of = (id) => chartsOf(id, chartOpt(chains)(id)), want = chartBy(state.mapName, chains);
+  if (want && (!state.mapFocus || inChart(want, state.mapFocus).length)) return want;
+  const own = state.mapFocus ? of(state.mapFocus)[0] : null;
+  if (own || want) return own || want;
+  if (state.mapAuto) for (const id of state.watch) { const c = of(id)[0]; if (c) { state.mapFocus = id; return c; } }
+  return chartBy('AI 伺服器', chains);
 }
-// 找過來的那檔在哪幾張圖的哪一段
-function paintHit() {
-  const id = state.mapFocus, l = id ? placesOf(id) : [];
-  $('mapHit').hidden = !l.length;
-  if (l.length) $('mapHit').innerHTML = `${esc(nameOf(id))} 在${l.map((x) => `<button type="button" class="link-btn" data-map="${esc(x.m.name)}" data-id="${esc(id)}">${esc(x.m.name)} 第 ${x.i + 1} 段「${esc(x.stage.name)}」</button>`).join('，也在')}`;
-}
-function paintMine() {
-  const ids = state.watch.filter((id) => state.info[id]);
-  $('mapMine').innerHTML = ids.length ? `<span class="muted small">你的自選股</span>${mineHTML(ids, { esc, nameOf, focus: state.mapFocus })}` : '';
-}
+const MODE = { map: 'mapView', group: 'groupPanel', chain: 'chainPanel' };
 function renderMapPanel() {
   const mode = (state.mapMode ||= 'map');
   $('mapMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === mode)));
-  $('mapView').hidden = mode !== 'map';
-  $('chainPanel').hidden = $('chainNote').hidden = mode !== 'chain';
+  for (const [k, id] of Object.entries(MODE)) $(id).hidden = k !== mode;
+  $('chainNote').hidden = mode !== 'chain';
   $('mapNote').hidden = mode !== 'map';
-  if (mode === 'chain') renderChain(); else renderMap();
+  if (mode === 'chain') renderChain(); else if (mode === 'group') renderGroups(); else renderMap();
 }
-$('mapMode').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { state.mapMode = b.dataset.v; renderMapPanel(); } });
+$('mapMode').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; state.mapMode = b.dataset.v; if (b.dataset.v !== 'map') history.replaceState(null, '', `#${b.dataset.v}`); renderMapPanel(); });
 // 大事拆解每種範本的過去成績，以及近 45 天有沒有發生。只讀已經存下來的，不另外抓新聞
 async function eventInfo() {
   state.evHist ||= await loadEventHistory();
@@ -543,43 +538,70 @@ async function numsNow() {
   return state.nums;
 }
 async function renderMap() {
-  const mine = new Set(state.watch), count = mineCount(state.watch);
-  const m = (!state.mapAuto && mapOf(state.mapName)) || state.watch.map((id) => mapsWith(id)[0]).find(Boolean) || mapOf('AI 伺服器');
-  state.mapName = m.name;
-  const mk = state.healthMkt || state.market;
-  const top = (k) => {
-    const o = { esc, sPct, tone, mine: count, calc: k ? (n) => k.calc(countIds(mapOf(n))) : null };
-    const at = $('mapNet').contains(document.activeElement) ? document.activeElement.dataset.map : ''; // 用鍵盤選的，重畫後焦點留在同一格
-    $('mapNet').innerHTML = netHTML(m.name, o);
-    if (at) $('mapNet').querySelector(`[data-map="${at}"]`)?.focus();
-    $('mapRel').innerHTML = relHTML(m.name, o);
-  };
-  $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
-  $('mapDot').hidden = !Object.keys(count).length;
-  $('mapName').textContent = `${m.name}：公司之間的上下游`;
-  paintMine();
-  paintHit();
-  top(state.chainCalc?.calc ? state.chainCalc : null); // 關係圖先畫，不等行情
-  const [k, events, nums, anns] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null), numsNow().catch(() => null), loadCoAnns([...new Set(MAPS.flatMap(idsOf))]).catch(() => null)]); // 行情還沒下載完就先只看文字
-  if (state.mapName !== m.name || state.mk !== 'map') return; // 等行情時又換了族群
-  if (k) top(k);
+  const seq = state.mapSeq = (state.mapSeq || 0) + 1, late = () => seq !== state.mapSeq || state.mk !== 'map' || state.mapMode !== 'map'; // 等資料時又換了一張
+  const chains = await loadChains().catch(() => ({ list: [] }));
+  if (late()) return;
+  const chart = pickChart(chains), m = chart.kind === 'map' ? mapOf(chart.key) : null, mk = state.healthMkt || state.market;
+  state.mapName = chart.key;
+  if (!state.mapAuto) history.replaceState(null, '', `#map=${encodeURIComponent(chart.key)}${state.mapFocus ? `:${state.mapFocus}` : ''}`);
+  $('mapSel').innerHTML = selectHTML(chartList(chains), chart.key, { esc });
+  $('mapHit').hidden = true;
+  if (state.mapFocus && !inChart(chart, state.mapFocus).length) { $('mapHit').textContent = `${nameOf(state.mapFocus)} 剛掛牌或還沒有產業分類，先看其他產業。`; $('mapHit').hidden = false; }
+  const has = state.chainCalc?.calc ? state.chainCalc : null;
+  state.mapCtx = { chart, chains, k: has, nums: state.nums || null, anns: state.mapAnns || null, groups: null };
+  paintMap(); // 圖先畫，不等行情
+  const ids = [...new Set([...MAPS.flatMap(idsOf), state.mapFocus].filter(Boolean))];
+  const [k, events, nums, anns, groups] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null), numsNow().catch(() => null), loadCoAnns(ids).catch(() => null), loadGroups().catch(() => null)]);
+  if (late()) return;
+  state.mapAnns = anns;
+  Object.assign(state.mapCtx, { k, nums, anns, groups });
+  paintMap();
   $('mapNote').textContent = k ? `行情 ${md(mk.dates.at(-1))}` : '行情下載完會加上近 5 日強弱';
-  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, nums, anns, focus: state.mapFocus, link: (id) => trLink(id, nameOf(id)) });
-  if (state.mapJump) { state.mapJump = false; $('mapBody').querySelector('.find')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  const open = [...$('mapBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key);
+  $('mapBody').innerHTML = m ? `${mapHTML(m, { esc, sPct, tone, md, mine: new Set(state.watch), events, calc: k?.calc, nums, anns, focus: state.mapFocus, link: (id) => trLink(id, nameOf(id)) })}<p class="muted small">公司定位依主要業務整理（2026/12），每段只列代表公司。未來方向是推論，沒有驗證過股價，不是買賣訊號。</p>` : '';
+  $('mapBody').querySelectorAll('details[data-key]').forEach((x) => { if (open.includes(x.dataset.key)) x.open = true; });
 }
+// 上下游圖、旁邊的公司說明、族群關係圖。按公司只重畫這裡，不重抓資料
+function paintMap() {
+  const { chart, chains, k, nums, anns, groups } = state.mapCtx, mine = new Set(state.watch), id = inChart(chart, state.mapFocus).length ? state.mapFocus : '';
+  const of = (x) => chartsOf(x, chartOpt(chains)(x)), r = k && chart.kind === 'map' ? k.calc(countIds(mapOf(chart.key))) : null, hold = document.activeElement?.closest?.('#mapFlow, #mapNet, #mapMine') ? { box: document.activeElement.closest('#mapFlow, #mapNet, #mapMine').id, q: ['co', 'map', 'find'].map((x) => [x, document.activeElement.dataset?.[x]]).find((x) => x[1]) } : null;
+  const opened = [...$('mapFlow').querySelectorAll('details[open] > summary')].map((x) => x.textContent), same = $('mapFlow').dataset.key === chart.key + chart.name;
+  const tile = (x, cls, inner, title) => `<button type="button" class="${cls}" data-co="${esc(x)}" aria-pressed="${x === id}" title="${esc(title)}">${inner}</button>`;
+  $('mapFlow').dataset.key = chart.key + chart.name;
+  $('mapFlow').innerHTML = `<h2 class="fl-t">${esc(chart.name)}${r ? ` <span class="num small ${tone(r.ex5)}">近 5 日比大盤 ${sPct(r.ex5, 1)}</span>` : ''}</h2>
+    ${id ? `<p class="fl-me">${esc(whereText(chart, id, nameOf(id)))}</p>` : ''}${m1(gistOf(chart.key))}
+    ${flowHTML(chart, { esc, sPct, tone, nameOf, mine, focus: id, calc: k?.calc, tile, short: shortName, mapCalc: k ? (n) => k.calc(countIds(mapOf(n))) : null })}${toHTML(chart, { esc, short: shortName })}${legendHTML(mine.size > 0)}${chartNote(chart, esc)}`;
+  if (same) $('mapFlow').querySelectorAll('details > summary').forEach((x) => { if (opened.includes(x.textContent)) x.parentElement.open = true; });
+  $('mapCo').innerHTML = id ? coHTML(id, chart, { esc, sPct, tone, md, nameOf, mine, nums, anns, biz: builtinInfo(id)?.biz || '', group: groups && groupOf(groups, id), others: of(id).filter((c) => c.key !== chart.key).slice(0, 5) }) : '<p class="muted">按一家公司，看它做什麼、營收和近況。</p>';
+  const ids = state.watch.filter((x) => state.info[x]), count = mineCount(state.watch), hint = mapsIn(chart), sel = chart.kind === 'map' ? chart.key : '';
+  $('mapMine').innerHTML = ids.length ? `<span class="muted small">你的自選股</span>${mineHTML(ids, { esc, nameOf, focus: id, tag: (x) => tagText(of(x), x, shortName) })}` : '';
+  const o = { esc, sPct, tone, mine: count, hint, name: chart.name, calc: k ? (n) => k.calc(countIds(mapOf(n))) : null };
+  $('mapNet').innerHTML = netHTML(sel, o);
+  $('mapRel').innerHTML = relHTML(sel, o);
+  $('mapDot').hidden = !Object.keys(count).length;
+  if (hold?.q) $(hold.box).querySelector(`[data-${hold.q[0]}="${hold.q[1]}"]`)?.focus({ preventScroll: true }); // 用鍵盤選的，重畫後焦點留在同一格
+}
+const m1 = (t) => (t ? `<p class="gmap-gist">${esc(t)}</p>` : '');
 $('trCard').addEventListener('click', (e) => {
   const g = e.target.closest('[data-map]');
   if (g) { mapOpen(g.dataset.map); window.scrollTo({ top: 0 }); }
 });
 $('mapCard').addEventListener('click', (e) => {
-  const f = e.target.closest('[data-find]');
-  if (f) { mapFind(f.dataset.find); return; }
-  const g = e.target.closest('[data-map]');
-  if (g) { const id = g.dataset.id || ''; if (id) state.mapJump = true; mapOpen(g.dataset.map, id); return; }
-  const c = e.target.closest('[data-code]');
-  if (c) { state.chainCode = c.dataset.code; state.mapMode = 'chain'; renderMapPanel(); $('chainPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const at = (k) => e.target.closest(`[data-${k}]`)?.dataset[k];
+  const co = at('co');
+  if (co) { // 圖上按一家公司：圖不換，只換標示和旁邊的說明
+    state.mapFocus = co; state.mapAuto = false;
+    history.replaceState(null, '', `#map=${encodeURIComponent(state.mapName)}:${co}`);
+    paintMap();
+    if (matchMedia('(max-width: 1080px)').matches) $('mapCo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  if (at('find')) { mapFind(at('find')); return; }
+  if (at('group')) { state.grp = { sort: 'size', two: false, q: at('group') }; $('grpQ').value = at('group'); state.mapMode = 'group'; history.replaceState(null, '', `#group=${at('group')}`); renderMapPanel(); window.scrollTo({ top: 0 }); return; }
+  if (at('map')) { e.preventDefault(); const far = !e.target.closest('#mapNet, #mapRel'); mapOpen(at('map'), at('id') || ''); if (far) window.scrollTo({ top: 0 }); return; }
   if (e.target.closest('[data-goto-event]')) { e.preventDefault(); setMk('event'); history.replaceState(null, '', '#event'); window.scrollTo({ top: 0 }); }
 });
+$('mapSel').addEventListener('change', (e) => mapOpen(e.target.value));
 $('mapNet').addEventListener('keydown', (e) => {
   const g = e.target.closest('[data-map]');
   if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -621,7 +643,7 @@ const picker = initPicker({ market: () => state.healthMkt || state.market, info:
 
 // ---------- 大事拆解 ----------
 const EV_LABEL = { good: '對的比較多，可能是運氣', few: '次數太少', bad: '沒用' };
-const evPct = (v) => (v == null ? '<span class="muted">–</span>' : `<span class="${tone(v)}">${sPct(v, 1)}</span>`);
+const evPct = (v) => { const x = Math.abs(v) < 0.05 ? 0 : v; return v == null ? '<span class="muted">–</span>' : `<span class="${tone(x)}">${sPct(x, 1)}</span>`; };
 async function renderEvents({ scan = true, force = false } = {}) {
   state.evHist ||= await loadEventHistory();
   state.evLog = await getEventLog();
@@ -634,7 +656,7 @@ async function renderEvents({ scan = true, force = false } = {}) {
     const r = await scanEvents({ force, onStep: (i, n) => { $('evNote').textContent = `抓新聞中 ${i}／${n}`; } });
     state.evLog = r.log;
     const t = new Date(r.at);
-    $('evNote').textContent = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 更新${r.failed ? `，有 ${r.failed} 種大事這次沒抓到，半小時後再試` : ''}`;
+    $('evNote').textContent = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} 更新${r.failed ? '，有些沒抓到，半小時後再試' : ''}`;
   } catch (e) { $('evNote').textContent = '這次抓不到新聞，晚點會再試'; }
   $('evScan').disabled = false;
   paintEvents();
@@ -645,44 +667,19 @@ function evMeasure(ev, date) {
   return measure(m, date, groupIds(ev.hurt, state.fine), groupIds(ev.help, state.fine));
 }
 const evHas = (side) => side.cats.length || side.ids?.length;
-const evSide = (k, side, r, mine) => {
-  const list = r?.members?.[k] || [], own = list.filter((x) => mine.has(x.id));
-  const show = [...own, ...list.filter((x) => !mine.has(x.id))].slice(0, 10), moved = r && r.now;
-  return `<div class="ev-side"><h4>${k === 'hurt' ? '誰直接受傷' : '誰間接受惠'}</h4><p>${esc(side.why)}</p>${evHas(side) ? `${moved?.[k] == null ? '' : `<p class="small">${r.n[k]} 檔平均比全市場 <b>${evPct(moved[k])}</b>（消息前一天到 ${md(r.last)}）</p>`}
-    <ul class="ev-stocks">${show.map((x) => `<li>${trLink(x.id, nameOf(x.id))}${mine.has(x.id) ? '<span class="muted small">（自選）</span>' : ''}${moved ? ` <span class="num ${tone(x.r)}">${sPct(x.r, 1)}</span>` : ''}</li>`).join('')}</ul>${list.length > show.length ? `<p class="muted small">另有 ${list.length - show.length} 檔。先列自選股，再列成交金額大的。</p>` : ''}` : ''}</div>`;
-};
-const evScore = (r) => {
-  if (!r) return '<p class="muted small">行情資料不夠，補齊後才能算。</p>';
-  if (!r.start) return '<p class="muted small">從下一個交易日的收盤開始算，5 天和 20 天後看結果。</p>';
-  const one = (h) => { const x = r['d' + h]; return x ? `${h} 天後：受傷組 ${evPct(x.hurt)}、受惠組 ${evPct(x.help)}，推論<b>${x.spread > 0 ? '正確' : '錯誤'}</b>` : `${h} 天後：還差 ${h - (r.soFar?.days || 0)} 個交易日`; };
-  const now = r.soFar && r.soFar.days < 20 ? `<br>到目前 ${r.soFar.days} 天：受傷組 ${evPct(r.soFar.hurt)}、受惠組 ${evPct(r.soFar.help)}` : '';
-  return `<p class="small num">從 ${md(r.start)} 收盤起算，和全市場平均比。${now}<br>${one(5)}<br>${one(20)}</p>`;
-};
-const evRec = (h) => (h.s.n ? `20 天後：過去 ${h.s.n} 次對 ${h.s.win} 次` : '沒有過去成績');
-const evNews = (l) => `<ul class="ev-news">${l.map((h) => `<li><a href="${/^https:\/\//.test(h.link || '') ? esc(h.link) : `https://news.google.com/search?q=${encodeURIComponent(h.title)}&hl=zh-TW&gl=TW`}" target="_blank" rel="noopener">${esc(h.title)}</a>${h.source ? ` <span class="muted small">${esc(h.source)}・${md(h.date)}</span>` : ''}</li>`).join('')}</ul>`;
+const evOpt = () => ({ esc, sPct, tone, md, nameOf, mine: new Set(state.watch), link: (id, name) => trLink(id, name), maps: (id) => eventMapsHTML(id, { esc }) });
 function paintEvents() {
-  const all = activeEvents(state.evLog || {}, state.evHist || { templates: {} }), mine = new Set(state.watch);
+  const all = activeEvents(state.evLog || {}, state.evHist || { templates: {} }), o = evOpt();
   const list = all.filter((x) => x.rec.verdict !== 'bad'), off = all.filter((x) => x.rec.verdict === 'bad');
-  const was = new Set([...$('evBody').querySelectorAll('details.ev[open]')].map((x) => x.dataset.key)), first = !$('evBody').querySelector('details.ev');
-  $('evBody').innerHTML = (list.length ? list.map((x, i) => {
-    const { ev } = x, r = evMeasure(ev, x.date), key = ev.id + x.date;
-    const own = r ? ['hurt', 'help'].flatMap((k) => r.members[k].filter((y) => mine.has(y.id)).map((y) => `${nameOf(y.id)}（${k === 'hurt' ? '受傷組' : '受惠組'}）`)) : [];
-    return `<details class="ev" data-key="${key}"${(first ? i === 0 : was.has(key)) ? ' open' : ''}><summary><b>${esc(ev.name)}</b><span class="muted small num">${md(x.date)}・${x.n} 家媒體</span>${own.length ? '<span class="small">有你的自選股</span>' : ''}<span class="ev-tag">${evRec(x.rec)}</span></summary>
-      ${evNews([...(x.heads || []), ...(x.latest || [])].slice(0, 5))}
-      ${own.length ? `<p class="small"><b>你的自選股：</b>${esc(own.join('、'))}</p>` : ''}
-      <p><b>卡住哪個環節：</b>${esc(ev.stuck)}</p>${eventMapsHTML(ev.id, { esc })}
-      <div class="ev-sides">${evSide('hurt', ev.hurt, r, mine)}${evSide('help', ev.help, r, mine)}
-        <div class="ev-side"><h4>什麼情況代表推論錯了</h4><ul class="ev-wrong">${ev.wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
-        <div class="ev-side"><h4>對答案</h4>${evScore(r)}</div></div>
-    </details>`;
-  }).join('') : '<p class="empty">近 45 天沒有符合的大事。</p>') + (off.length ? `<h3 class="tr-sub">也發生了，但推論過去沒用</h3><p class="muted small">20 天後的結果沒有比亂猜好，所以只留新聞，不列股票。族群按鈕是讓你看產業關係，不是推論。</p>${off.map((x) => `<div class="ev-off"><p><b>${esc(x.ev.name)}</b> <span class="muted small num">${md(x.date)}・${x.n} 家媒體・${evRec(x.rec)}</span></p>${evNews((x.heads || []).slice(0, 2))}${eventMapsHTML(x.ev.id, { esc })}</div>`).join('')}` : '');
+  const was = new Set([...$('evBody').querySelectorAll('details[open][data-key]')].map((x) => x.dataset.key)); // 重畫時保留展開的
+  $('evBody').innerHTML = (list.map((x) => eventCard(x, evMeasure(x.ev, x.date), o, was.has(x.ev.id + x.date))).join('') || '<p class="empty">近 45 天沒有會影響特定產業的大事。</p>') + offHTML(off, o, was.has('off'));
 }
 function paintEvTpl() {
   const h = state.evHist;
   if (!h?.from) { $('evTplNote').textContent = ''; return; }
   const a = h.total.now, b = h.total.d20, pc = (x) => Math.round((x.win / x.n) * 100);
-  $('evWarn').innerHTML = `<b>用來看懂新聞，不要當買進訊號：</b>過去 ${a.n} 次大事，推論方向在消息當下對了 ${pc(a)}%，但看到新聞隔天才買，20 個交易日後只對 ${pc(b)}%。`;
-  $('evTplNote').innerHTML = `用 ${h.from.slice(0, 4)} 年以來真的發生過的 ${a.n} 次大事檢查。從消息前一天到隔天收盤，推論方向對了 <b>${a.win} 次（${pc(a)}%）</b>；但等到下一個交易日收盤才買，20 個交易日後只對 <b>${b.win}／${b.n} 次（${pc(b)}%）</b>，和丟銅板差不多。報酬都是和全市場平均比，沒扣交易成本。點名稱看推論和每一次的結果。`;
+  $('evWarn').textContent = warnText(h.total);
+  $('evTplNote').innerHTML = `${h.from.slice(0, 4)} 年以來 ${a.n} 次大事：消息出來當下猜對 ${a.win} 次（${pc(a)}%）；等下一個交易日收盤才買，20 個交易日後對 ${b.win}／${b.n} 次（${pc(b)}%）。漲跌都減掉全市場平均，沒扣交易成本。點名稱看每一次的結果。`;
   const ord = { good: 0, few: 1, bad: 2 };
   $('evTpl').innerHTML = EVENTS.map((ev) => ({ ev, ...record(ev, h, state.evLog) })).sort((x, y) => ord[x.verdict] - ord[y.verdict] || (y.s.mean ?? -99) - (x.s.mean ?? -99)).map(({ ev, s, s0, verdict: v }) => `<tr data-ev="${ev.id}"${state.evOne === ev.id ? ' class="self"' : ''}><td class="l"><button type="button" class="nm linklike">${esc(ev.name)}</button></td><td>${s0.n ? `${s0.win}／${s0.n}` : '–'}</td><td>${s.n ? `${s.win}／${s.n}` : '–'}</td><td>${evPct(s.hurt)}</td><td>${evPct(s.help)}</td><td>${evPct(s.n ? s.mean : null)}</td><td class="l">${EV_LABEL[v]}</td></tr>`).join('');
   const ev = EVENTS.find((x) => x.id === state.evOne);
@@ -772,7 +769,7 @@ $('pickTabs').addEventListener('click', (e) => {
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
   if (b.dataset.pk === 'lab') picker.render();
 });
-// ---------- 分頁：市場（大盤與異常、大事拆解、題材與集團、選股、公告）與產業關係 ----------
+// ---------- 分頁：市場（大盤與異常、大事拆解、題材、選股、公告）與產業關係 ----------
 const HEAD = { market: ['MARKET', '市場'], map: ['INDUSTRY', '產業關係'] };
 function setMk(t) {
   state.mk = t;
@@ -797,15 +794,16 @@ document.querySelector('.pages').addEventListener('click', (e) => { // 市場和
   const a = e.target.closest('a[data-page="radar"], a[data-page="map"]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
-  if (a.dataset.page === 'map') { mapOpen(state.mapName || ''); if (!state.mapName) history.replaceState(null, '', '#map'); } else { setMk('market'); history.replaceState(null, '', 'radar.html'); }
+  if (a.dataset.page === 'map') { const was = state.mapName; mapOpen(was || '', state.mapFocus || ''); if (!was) history.replaceState(null, '', '#map'); } else { setMk('market'); history.replaceState(null, '', 'radar.html'); }
   window.scrollTo({ top: 0 });
 });
 // 從別頁連過來：#map（=族群名稱，可再加 :股票代號）、#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
 function route() {
   const [hk, hv] = location.hash.slice(1).split('=');
   if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; state.mapMode = 'chain'; setMk('map'); }
-  else if (hk === 'map') { const p = parseMapHash(hv); state.mapJump = !!p.id; mapOpen(p.name, p.id); }
-  else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setMk('theme'); setTr('groups'); }
+  else if (hk === 'map') { const p = parseMapHash(hv); mapOpen(p.name, p.id); }
+  else if (hk === 'chain') { state.mapMode = 'chain'; setMk('map'); }
+  else if (hk === 'group') { if (/^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; } state.mapMode = 'group'; setMk('map'); }
   else if (hk === 'pick' || hk === 'secPick') { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); } // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
   else if (hk === 'impactSec') { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }
   else if (['market', 'theme', 'news', 'event'].includes(hk)) setMk(hk);

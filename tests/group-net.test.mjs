@@ -39,9 +39,9 @@ test('一句話的證據只在七年資料看得到時寫，和檢查結果一�
   assert.equal(linkShort('資安', '散熱'), '');
   assert.match(mapHTML(MAPS[0], { ...opt, link: (i) => i, mine: new Set(), calc: null }), /七年資料檢查的結果[\s\S]*→/);
 });
-test('自選股：寫出在哪個族群，沒有圖解的排最後；每個族群算有幾檔', () => {
-  const h = mineHTML(['1216', '6805'], { esc, nameOf: (i) => ({ 1216: '統一', 6805: '<富世達' }[i]), focus: '6805' });
-  assert.ok(h.indexOf('&lt;富世達') < h.indexOf('統一')); assert.match(h, /散熱、手機零組件/); assert.match(h, /統一 <span>沒有圖解/); assert.match(h, /gnet-chip on" data-find="6805"/);
+test('自選股：照自選股的順序，寫出在哪個產業的上中下游；每個族群算有幾檔', () => {
+  const h = mineHTML(['1216', '6805', '7861'], { esc, nameOf: (i) => ({ 1216: '統一', 6805: '<富世達', 7861: '新股' }[i]), focus: '6805', tag: (i) => ({ 1216: '食品・上、中游', 6805: '散熱・上游' }[i]) });
+  assert.ok(h.indexOf('統一') < h.indexOf('&lt;富世達')); assert.match(h, /統一 <span>食品・上、中游/); assert.match(h, /新股 <span>剛掛牌/); assert.match(h, /gnet-chip on" data-find="6805"/);
   assert.deepEqual(mineCount(['6805', '2330', '1216']), { 散熱: 1, 手機零組件: 1, 晶圓代工: 1 });
   assert.match(netHTML('散熱', { ...opt, mine: { 散熱: 2 } }), /有 2 檔自選股/);
 });

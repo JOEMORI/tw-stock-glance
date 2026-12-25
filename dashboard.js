@@ -9,7 +9,7 @@ import { entryCheck, entryBacktest, priceCheck } from './lib/entry.js';
 import { PLAN_FORM, PLAN_SETTINGS, planCosts, isDefault, formSpec, priceRows, priceTableHTML, planSize, planWarnings, planHTML } from './lib/plan-ui.js';
 import { fundCheck, yrsText, valuePrices } from './lib/fund.js';
 import { loadQuality, earningsQuality, isFinancial } from './lib/quality.js';
-import { loadChains, drivers, singles, positions, posName, spreadOf } from './lib/chain.js';
+import { loadChains, drivers, singles, spreadOf } from './lib/chain.js';
 import { ensureMopsHistory, ensurePeHistory, readPrefix } from './lib/backfill.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
 import { loadBroker, loadBranchDetail, isForeignBroker, brokerPageUrl, branchPageUrl } from './lib/broker.js';
@@ -54,10 +54,13 @@ import { SECTIONS, loadLayout, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { initPeers } from './lib/peers-ui.js';
-import { placeHTML, placeLines } from './lib/group-ui.js';
+import { placeHTML, placeLines, officialPlaceHTML, officialLines } from './lib/group-ui.js';
+import { chartsOf } from './lib/flow-map.js';
+import { tagText } from './lib/flow-ui.js';
+import { shortName } from './lib/group-net.js';
 import { loadCoAnns } from './lib/co-anns.js';
 import { coNums } from './lib/co-nums.js';
-import { MAPS, placesOf } from './lib/group-map.js';
+import { countIds, mapOf, placesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { dayStats, decompose } from './lib/decompose.js';
 import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
@@ -409,37 +412,38 @@ $('relForm').addEventListener('submit', async (e) => {
 
 // ---------- 同業與集團（lib/peers-ui.js） ----------
 const peersUI = initPeers({ state, nameOf, stockLink });
-// 在產業的位置：有族群圖解的看圖解，沒有的列櫃買中心的官方環節
+// 在產業的位置（lib/flow-map.js 決定用哪張圖）
 // 月營收年增與近四季毛利率：只讀已經存下來的財報
 async function numsNow() {
   const [rev, fq] = await Promise.all([readPrefix('rev:'), readPrefix('fq:')]);
   if (state.numsRev !== rev || state.numsFq !== fq || state.numsInfo !== state.info) { state.nums = coNums(rev, fq, (x) => (state.info[x]?.industries || []).join('、')); state.numsRev = rev; state.numsFq = fq; state.numsInfo = state.info; }
   return state.nums;
 }
+// 這檔可以看的圖：18 個族群優先，沒有的用官方產業鏈，再沒有就列同類公司
+async function chartsNow(id) {
+  if (!state.chains) [state.chains] = await Promise.all([loadChains(), loadBuiltin()]);
+  return chartsOf(id, { chains: state.chains, fine: (state.fine ||= fineAll(state.clsOv || {})), industries: state.info[id]?.industries || [] });
+}
 async function renderPlace() {
   const id = state.cur, m = state.market;
   if (!id || state.tab !== 'rel') return;
-  if (placesOf(id).length) {
-    const day = m?.dates?.length >= 30 ? `${m.dates.at(-1)}:${m.dates.length}` : null;
-    const [nums, anns] = await Promise.all([numsNow().catch(() => null), loadCoAnns([id]).catch(() => null)]);
-    if (id !== state.cur) return;
-    if (day && state.placeCalc?.day !== day) state.placeCalc = { day, calc: spreadOf(m) };
-    $('placeNote').textContent = day ? `行情 ${md(m.dates.at(-1))}` : '';
-    $('placeBody').innerHTML = placeHTML(id, { esc, sPct, tone, md, anns, nameOf, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, nums, link: (x) => stockLink(x, nameOf(x)) });
-    return;
-  }
-  const pos = positions(await loadChains(), id);
+  const day = m?.dates?.length >= 30 ? `${m.dates.at(-1)}:${m.dates.length}` : null;
+  const [nums, anns, charts] = await Promise.all([numsNow().catch(() => null), loadCoAnns([id]).catch(() => null), chartsNow(id).catch(() => [])]);
   if (id !== state.cur) return;
-  const l = pos.filter((p) => p.sub || !pos.some((q) => q.sub && q.chain === p.chain && q.seg === p.seg)), seen = new Set();
-  const uniq = l.filter((p) => !seen.has(posName(p)) && seen.add(posName(p)));
-  $('placeNote').textContent = '';
-  $('placeBody').innerHTML = `<p class="small">這檔不在 ${MAPS.length} 個族群圖解裡。${uniq.length ? `官方分類（櫃買中心產業鏈）的位置：${uniq.slice(0, 6).map((p) => `<a href="radar.html#chain=${esc(p.code)}">${esc(posName(p))}</a>`).join('、')}${uniq.length > 6 ? ` 等 ${uniq.length} 個環節` : ''}。` : '官方產業鏈也沒有收錄它。'}</p>`;
+  if (day && state.placeCalc?.day !== day) state.placeCalc = { day, calc: spreadOf(m) };
+  $('placeNote').textContent = day ? `行情 ${md(m.dates.at(-1))}` : '';
+  const opt = { esc, sPct, tone, md, anns, nameOf, nums, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, biz: builtinInfo(id)?.biz || '', short: shortName, mapCalc: day ? (n) => state.placeCalc.calc(countIds(mapOf(n))) : null, link: (x) => stockLink(x, nameOf(x)),
+    tile: (x, cls, inner, title) => `<a href="#${esc(x)}" class="${cls}" data-open="${esc(x)}" title="${esc(title)}">${inner}</a>` };
+  $('placeBody').innerHTML = placesOf(id).length ? placeHTML(id, opt) : officialPlaceHTML(id, charts, opt);
 }
 function renderRel() { renderPlace(); peersUI.render(); }
-function paintPlaceTag() {
-  const l = placesOf(state.cur), b = $('sPlace');
+async function paintPlaceTag() {
+  const id = state.cur, b = $('sPlace');
+  if (!id) { b.hidden = true; return; }
+  const l = await chartsNow(id).catch(() => []);
+  if (id !== state.cur) return;
   b.hidden = !l.length;
-  b.textContent = l.length ? `產業關係：${[...new Set(l.map((x) => x.m.name))].join('、')}` : '';
+  b.textContent = l.length ? `產業關係：${tagText(l, id, shortName)}` : '';
 }
 $('sPlace').addEventListener('click', () => { setTab('rel'); document.querySelector('.jump').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
@@ -2943,7 +2947,7 @@ function packOf(id) {
     cond: cd && { score: cd.score, revMin3: cd.parts.revMin3.v, opChg: cd.parts.opChg.v, gmChg: cd.parts.gmChg.v },
     warns: [...(state.fundSig?.[id] || []).map((x) => x.text), rs != null && rs <= 10 && '走勢在全市場最弱的 10%', cd && cd.score <= 20 && '體質分在最差的 20%', warnTag(warnOf(state.warn, id), state.warn) && warnLine(warnOf(state.warn, id), state.warn)].filter(Boolean),
     chips: ch && { f5: ch.inst?.w5?.f, t5: ch.inst?.w5?.t, f20: ch.inst?.w20?.f, t20: ch.inst?.w20?.t, notes: ch.signals.slice(0, 5).map((x) => x.t) },
-    place: placeLines(id, state.nums),
+    place: placesOf(id).length ? placeLines(id, state.nums) : officialLines(id, state.chains ? chartsOf(id, { chains: state.chains, fine: state.fine, industries: state.info[id]?.industries || [] }) : []),
     holders: sh.length > 1 ? { big: sh.at(-1).big, chg: sh.at(-1).big - sh.at(-2).big } : null,
     events: (state.cal[id] || []).filter((e) => e.who?.self && daysTo(e.date) >= 0).map((e) => ({ date: e.date, t: e.t })),
     anns: (state.anns || {})[id] || [], news: mergeNews(newsItems(id)).map((n) => ({ date: n.date, title: n.title, source: n.srcs?.[0] || n.source })),
