@@ -439,7 +439,7 @@ function renderRel() { renderPlace(); peersUI.render(); }
 function paintPlaceTag() {
   const l = placesOf(state.cur), b = $('sPlace');
   b.hidden = !l.length;
-  b.textContent = l.length ? `${[...new Set(l.map((x) => x.m.name))].join('、')}・看位置` : '';
+  b.textContent = l.length ? `產業關係：${[...new Set(l.map((x) => x.m.name))].join('、')}` : '';
 }
 $('sPlace').addEventListener('click', () => { setTab('rel'); document.querySelector('.jump').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 

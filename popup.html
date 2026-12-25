@@ -14,6 +14,7 @@
   .r { display: flex; flex-direction: column; align-items: flex-end; }
   .open { min-height: 32px; padding: 0 12px; border: 1px solid var(--pill); background: var(--card); }
   .note { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--muted); }
+  .note .open { padding: 0 8px; }
   .note.iv { padding-top: 0; }
   .note.iv b { color: var(--ink); margin-right: 4px; }
 </style>
@@ -22,7 +23,7 @@
   <div class="head"><b>收盤速覽 <span id="asof" class="num muted small"></span></b><span><button id="easy" class="open" type="button">大字版</button> <button id="open" class="open" type="button">完整頁面</button></span></div>
   <ul id="list"></ul>
   <p id="note" class="note"></p>
-  <p class="note"><button id="radar" class="open" type="button">市場</button> <button id="weekly" class="open" type="button">每週報告</button> <button id="plan" class="open" type="button">計畫與持股</button></p>
+  <p class="note"><button id="radar" class="open" type="button">市場</button> <button id="relmap" class="open" type="button">產業關係</button> <button id="weekly" class="open" type="button">每週報告</button> <button id="plan" class="open" type="button">計畫與持股</button></p>
   <p class="note iv"><b>盤中</b> <button id="side" class="open" type="button" title="固定在 Chrome 右邊，換分頁也還在">側邊欄</button> <button id="pip" class="open" type="button" title="浮在其他軟體上面的小窗">浮動小窗</button> <button id="intraday" class="open" type="button">盤中頁</button></p>
   <script type="module" src="popup.js"></script>
 </body>

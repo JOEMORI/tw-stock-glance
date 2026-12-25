@@ -56,3 +56,58 @@
 .gmap-now.old { color: var(--muted); }
 .gmap-stale { margin: 0 4px; border: 1px solid var(--warn); color: var(--warn); padding: 0 5px; font-size: 12px; }
 .gmap-nb { white-space: nowrap; margin-right: 8px; }
+
+/* 產業關係頁：找股票、自選股、關係圖 */
+.gmap-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+#mapFind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+#mapFind label { font-weight: 600; font-size: 15px; }
+#mapFind input { width: 200px; min-height: 36px; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
+.gnet-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; }
+.gnet-mine:empty { display: none; }
+.gnet-chip { border: 1px solid var(--pill); background: var(--card); padding: 4px 10px; font-size: 14px; }
+.gnet-chip span { color: var(--muted); font-size: 12px; margin-left: 2px; }
+.gnet-chip:hover, .gnet-chip.on { border-color: var(--ink); }
+.gnet-chip.on { box-shadow: inset 0 0 0 1px var(--ink); }
+.gnet-hit { margin: 12px 0 0; padding: 8px 14px; border-left: 3px solid var(--ink); background: var(--ground); font-size: 14px; }
+.gnet-hit .link-btn { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.gnet-wrap { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 12px 28px; align-items: start; margin-top: 16px; }
+.gnet { display: block; width: 100%; height: auto; max-width: 900px; }
+.gnet-l { fill: none; stroke: var(--pill); stroke-width: 1.2; }
+.gnet-l.in { stroke: var(--ma2); stroke-width: 2.4; }
+.gnet-l.out { stroke: var(--ink); stroke-width: 2.4; }
+.gnet-m path { fill: var(--pill); }
+.gnet-m.in path { fill: var(--ma2); }
+.gnet-m.out path { fill: var(--ink); }
+.gnet-n { cursor: pointer; }
+.gnet-n rect { fill: var(--card); stroke: var(--pill); stroke-width: 1; }
+.gnet-n text { text-anchor: middle; font-size: 15px; font-weight: 600; fill: var(--ink); }
+.gnet-n .gnet-v { font-size: 12.5px; font-weight: 500; fill: var(--muted); }
+.gnet-n .gnet-v.up { fill: var(--up); }
+.gnet-n .gnet-v.down { fill: var(--down); }
+.gnet-n.near rect { stroke: var(--ink); stroke-width: 1.6; }
+.gnet-n:hover rect { stroke: var(--ink); fill: var(--hover); }
+.gnet-n.on rect { fill: var(--ink); stroke: var(--ink); }
+.gnet-n.on text, .gnet-n.on .gnet-v { fill: #FFF; }
+.gnet-n:focus-visible { outline: none; }
+.gnet-n:focus-visible rect { stroke: var(--ma2); stroke-width: 3; }
+.gnet-me { fill: var(--ma1); }
+.gnet-key { margin: 8px 0 0; }
+.gnet-k { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--ink); vertical-align: 4px; margin-right: 5px; }
+.gnet-k.in { border-color: var(--ma2); }
+.gnet-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ma1); margin-right: 5px; }
+.gnet-t { margin: 0 0 4px; font-size: 18px; }
+.gnet-t .small { font-weight: 500; font-size: 13px; margin-left: 6px; }
+.gnet-h { margin: 10px 0 2px; padding-left: 9px; font-size: 14px; border-left: 3px solid var(--ink); }
+.gnet-h.in { border-color: var(--ma2); }
+.gnet-rel .gmap-rel li { padding: 4px 0; line-height: 1.4; }
+.gnet-rel .gmap-go { min-width: 82px; }
+.gnet-ev { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--ma2); }
+#mapView .gnet-name { margin: 26px 0 0; padding-top: 18px; border-top: 2px solid var(--ink); font-size: 19px; }
+.gnet-pick { display: none; }
+.gmap-stage li.find { margin: 0 -8px; padding: 7px 8px; outline: 2px solid var(--ink); }
+.gmap-check { margin: 16px 0 8px; font-size: 14px; }
+.gmap-check summary { cursor: pointer; font-weight: 600; }
+.gmap-check ul { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px 28px; }
+@media (max-width: 1080px) { .gnet-wrap { grid-template-columns: minmax(0, 1fr); } }
+/* 窄螢幕字會太小，改用按鈕選族群 */
+@media (max-width: 640px) { .gnet-box, .gnet-key { display: none; } .gnet-pick { display: flex; } }

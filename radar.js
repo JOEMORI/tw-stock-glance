@@ -23,15 +23,17 @@ import { initSectorsUI } from './lib/sectors-ui.js';
 import { breadthSeries, regime } from './lib/pulse.js';
 import { breadthSummary, marketDataQuality } from './lib/market-health.js';
 import { scanAnomalies, marketDepth, KINDS } from './lib/anomaly.js';
-import { loadChains, spreadOf, SPREAD } from './lib/chain.js';
+import { loadChains, positions, posName, spreadOf, SPREAD } from './lib/chain.js';
 import { readArchive } from './lib/archive.js';
 import { instDays, cumulate } from './lib/flow.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
-import { MAPS, idsOf, mapOf, mapsWith } from './lib/group-map.js';
+import { MAPS, countIds, idsOf, mapOf, mapsWith, placesOf } from './lib/group-map.js';
 import { mapHTML, eventMapsHTML } from './lib/group-ui.js';
+import { netHTML, relHTML, mineHTML, mineCount, parseMapHash } from './lib/group-net.js';
+import { installStockSuggest, rankStocks } from './lib/stock-suggest.js';
 import { loadCoAnns } from './lib/co-anns.js';
 import { coNums } from './lib/co-nums.js';
 import { readPrefix } from './lib/backfill.js';
@@ -261,18 +263,17 @@ $('refresh').addEventListener('click', async () => {
 
 // ---------- 題材雷達 ----------
 const trLink = (id, name) => `<button type="button" class="nm linklike" data-open="${id}">${esc(name)}</button>`;
-// 四個分頁：強弱（輪動、階段、成分股與法人）、圖解（族群圖解、官方產業鏈）、集團股、驗證與說明
-const TR_PANEL = { power: 'powerPanel', map: 'mapPanel', groups: 'groupPanel', check: 'checkPanel' };
+// 三個分頁：強弱（輪動、階段、成分股與法人）、集團股、驗證與說明。圖解在 5.3.1 搬到「產業關係」
+const TR_PANEL = { power: 'powerPanel', groups: 'groupPanel', check: 'checkPanel' };
 function setTr(t) {
   state.trTab = t;
   $('trTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.tr === t)));
   renderThemes();
 }
 async function renderThemes() {
+  if (state.mk === 'map') { renderMapPanel(); return; }
   const tab = (state.trTab ||= 'power');
   for (const [k, id] of Object.entries(TR_PANEL)) $(id).hidden = k !== tab;
-  $('mapBar').hidden = tab !== 'map';
-  if (tab === 'map') { renderMapPanel(); return; }
   if (tab === 'groups') { renderGroups(); return; }
   const d = state.themes, none = '<p class="empty">題材資料尚未產生（每個交易日 17:05 由 GitHub 整理），或暫時連不上。</p>';
   if (tab === 'check') {
@@ -408,7 +409,7 @@ function renderRotation() {
   if (!k && !state.rotWait) { state.rotWait = true; chainCalc().then(() => { if (state.trTab === 'power') renderRotation(); }).catch(() => { /* 算不出來就不顯示 5 日與法人 */ }).finally(() => { state.rotWait = false; }); }
   const yi = (v) => (v == null ? '–' : `<span class="${tone(v)}">${v >= 0 ? '+' : '−'}${Math.abs(v / 1e8).toFixed(Math.abs(v) >= 1e9 ? 0 : 1)} 億</span>`);
   $('rotList').innerHTML = rows.map(({ t, before }) => {
-    const r = k?.calc(t.ids), name = mapOf(t.name) ? `<button type="button" class="nm linklike" data-map="${esc(t.name)}" title="看圖解">${esc(t.name)}</button>` : esc(t.name);
+    const r = k?.calc(t.ids), name = mapOf(t.name) ? `<button type="button" class="nm linklike" data-map="${esc(t.name)}" title="看它和誰有關">${esc(t.name)}</button>` : esc(t.name);
     const top = t.ids.filter((id) => rs[id]).sort((a, b) => rs[b].rs - rs[a].rs).slice(0, 3);
     const moved = before && before !== t.quad;
     return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${name}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num">${r ? `<span class="${tone(r.ex5)}">${sPct(r.ex5, 1)}</span>` : '–'}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="num">${wideCell(r?.wide)}</td><td class="num">${k?.flow ? yi(r?.amt) : '–'}</td><td class="l">${stageTag(stage[t.name])}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、')}</td></tr>`;
@@ -491,8 +492,33 @@ $('chainPanel').addEventListener('click', (e) => {
   if (b) open(b.dataset.open);
 });
 
-// ---------- 圖解：族群圖解（lib/group-map.js、group-ui.js）與官方產業鏈 ----------
-const mapOpen = (name) => { state.mapMode = 'map'; state.mapName = name; setMk('theme'); setTr('map'); };
+// ---------- 產業關係：關係圖（lib/group-net.js）、族群圖解（lib/group-map.js、group-ui.js）與官方產業鏈 ----------
+// focus：從股票找過來的，圖解裡會標出來。換族群時網址跟著換，重新整理或存書籤都回得來
+function mapOpen(name, focus = '') {
+  state.mapMode = 'map'; state.mapName = name; state.mapFocus = focus; state.mapAuto = !mapOf(name); // 沒指定族群就看第一檔自選股的
+  if (mapOf(name)) history.replaceState(null, '', `#map=${encodeURIComponent(name)}${focus ? `:${focus}` : ''}`);
+  setMk('map');
+}
+// 找一檔股票：有圖解就跳到那一段，沒有就列官方產業鏈的位置
+async function mapFind(id) {
+  const l = placesOf(id), hit = $('mapHit'), nm = esc(nameOf(id));
+  if (l.length) { $('mapQ').value = ''; state.mapJump = true; mapOpen((l.find((x) => x.m.name === state.mapName) || l[0]).m.name, id); return; }
+  const seen = new Set(), pos = positions(await loadChains().catch(() => ({ list: [] })), id).filter((p) => !seen.has(posName(p)) && seen.add(posName(p)));
+  hit.innerHTML = `${nm} 不在 ${MAPS.length} 個族群圖解裡。${pos.length ? `官方產業鏈的位置：${pos.slice(0, 4).map((p) => `<button type="button" class="link-btn" data-code="${esc(p.code)}">${esc(posName(p))}</button>`).join('、')}` : '官方產業鏈也沒有收錄它。'}`;
+  hit.hidden = false; state.mapFocus = id;
+  $('mapBody').querySelector('.find')?.classList.remove('find');
+  paintMine();
+}
+// 找過來的那檔在哪幾張圖的哪一段
+function paintHit() {
+  const id = state.mapFocus, l = id ? placesOf(id) : [];
+  $('mapHit').hidden = !l.length;
+  if (l.length) $('mapHit').innerHTML = `${esc(nameOf(id))} 在${l.map((x) => `<button type="button" class="link-btn" data-map="${esc(x.m.name)}" data-id="${esc(id)}">${esc(x.m.name)} 第 ${x.i + 1} 段「${esc(x.stage.name)}」</button>`).join('，也在')}`;
+}
+function paintMine() {
+  const ids = state.watch.filter((id) => state.info[id]);
+  $('mapMine').innerHTML = ids.length ? `<span class="muted small">你的自選股</span>${mineHTML(ids, { esc, nameOf, focus: state.mapFocus })}` : '';
+}
 function renderMapPanel() {
   const mode = (state.mapMode ||= 'map');
   $('mapMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === mode)));
@@ -517,20 +543,54 @@ async function numsNow() {
   return state.nums;
 }
 async function renderMap() {
-  const mine = new Set(state.watch);
-  const m = mapOf(state.mapName) || state.watch.map((id) => mapsWith(id)[0]).find(Boolean) || mapOf('機器人');
+  const mine = new Set(state.watch), count = mineCount(state.watch);
+  const m = (!state.mapAuto && mapOf(state.mapName)) || state.watch.map((id) => mapsWith(id)[0]).find(Boolean) || mapOf('AI 伺服器');
   state.mapName = m.name;
-  $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
   const mk = state.healthMkt || state.market;
+  const top = (k) => {
+    const o = { esc, sPct, tone, mine: count, calc: k ? (n) => k.calc(countIds(mapOf(n))) : null };
+    const at = $('mapNet').contains(document.activeElement) ? document.activeElement.dataset.map : ''; // 用鍵盤選的，重畫後焦點留在同一格
+    $('mapNet').innerHTML = netHTML(m.name, o);
+    if (at) $('mapNet').querySelector(`[data-map="${at}"]`)?.focus();
+    $('mapRel').innerHTML = relHTML(m.name, o);
+  };
+  $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
+  $('mapDot').hidden = !Object.keys(count).length;
+  $('mapName').textContent = `${m.name}：公司之間的上下游`;
+  paintMine();
+  paintHit();
+  top(state.chainCalc?.calc ? state.chainCalc : null); // 關係圖先畫，不等行情
   const [k, events, nums, anns] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null), numsNow().catch(() => null), loadCoAnns([...new Set(MAPS.flatMap(idsOf))]).catch(() => null)]); // 行情還沒下載完就先只看文字
-  if (state.mapName !== m.name) return; // 等行情時又換了族群
+  if (state.mapName !== m.name || state.mk !== 'map') return; // 等行情時又換了族群
+  if (k) top(k);
   $('mapNote').textContent = k ? `行情 ${md(mk.dates.at(-1))}` : '行情下載完會加上近 5 日強弱';
-  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, nums, anns, link: (id) => trLink(id, nameOf(id)) });
+  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, nums, anns, focus: state.mapFocus, link: (id) => trLink(id, nameOf(id)) });
+  if (state.mapJump) { state.mapJump = false; $('mapBody').querySelector('.find')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 }
 $('trCard').addEventListener('click', (e) => {
   const g = e.target.closest('[data-map]');
-  if (g) { mapOpen(g.dataset.map); if (!g.closest('#mapPick')) $('trCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-  if (e.target.closest('[data-goto-event]')) { e.preventDefault(); setMk('event'); window.scrollTo({ top: 0 }); return; }
+  if (g) { mapOpen(g.dataset.map); window.scrollTo({ top: 0 }); }
+});
+$('mapCard').addEventListener('click', (e) => {
+  const f = e.target.closest('[data-find]');
+  if (f) { mapFind(f.dataset.find); return; }
+  const g = e.target.closest('[data-map]');
+  if (g) { const id = g.dataset.id || ''; if (id) state.mapJump = true; mapOpen(g.dataset.map, id); return; }
+  const c = e.target.closest('[data-code]');
+  if (c) { state.chainCode = c.dataset.code; state.mapMode = 'chain'; renderMapPanel(); $('chainPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (e.target.closest('[data-goto-event]')) { e.preventDefault(); setMk('event'); history.replaceState(null, '', '#event'); window.scrollTo({ top: 0 }); }
+});
+$('mapNet').addEventListener('keydown', (e) => {
+  const g = e.target.closest('[data-map]');
+  if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  mapOpen(g.dataset.map);
+});
+$('mapFind').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('mapQ').value.trim(), s = q && rankStocks(Object.entries(state.info).map(([code, v]) => ({ code, name: v.name })), q, 1)[0];
+  if (s) mapFind(s.code);
+  else if (q) { $('mapHit').textContent = '找不到這檔股票，請輸入代號或名稱。'; $('mapHit').hidden = false; }
 });
 
 // ---------- 集團股 ----------
@@ -669,6 +729,8 @@ async function init() {
   document.documentElement.dataset.convention = convention;
   [state.watch, state.observe, state.kws] = await Promise.all([getWatchlist(), getObserve(), getKeywords()]);
   try { state.info = await getStockInfo(); } catch (e) { state.info = {}; }
+  $('stockList').innerHTML = Object.keys(state.info).filter((id) => /^\d{4}$/.test(id)).map((id) => `<option value="${id} ${esc(state.info[id].name)}"></option>`).join('');
+  installStockSuggest();
   renderThemes();
   state.market = await readMarket();
   try { await loadBuiltin(); state.fine = fineAll((await chrome.storage.sync.get('clsOverride')).clsOverride || {}); } catch (e) { state.fine = null; }
@@ -710,20 +772,43 @@ $('pickTabs').addEventListener('click', (e) => {
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
   if (b.dataset.pk === 'lab') picker.render();
 });
-// ---------- 分頁：大盤與異常、題材與產業、選股、公告 ----------
+// ---------- 分頁：市場（大盤與異常、大事拆解、題材與集團、選股、公告）與產業關係 ----------
+const HEAD = { market: ['MARKET', '市場'], map: ['INDUSTRY', '產業關係'] };
 function setMk(t) {
+  state.mk = t;
+  const map = t === 'map';
   document.querySelectorAll('[data-mk-panel]').forEach((p) => { p.hidden = p.dataset.mkPanel !== t; });
   document.querySelectorAll('#mkTabs [data-mk]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mk === t)));
+  // 產業關係是主要頁面之一，只是和市場共用同一份行情與程式
+  $('mkTabs').hidden = map;
+  document.querySelectorAll('.pages a[data-page="radar"], .pages a[data-page="map"]').forEach((a) => { if ((a.dataset.page === 'map') === map) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('asof').hidden = $('status').hidden = map; // 這兩個是公告的日期和則數，產業關係自己有行情日期
+  const [eye, name] = HEAD[map ? 'map' : 'market'];
+  document.querySelector('.eyebrow').textContent = eye;
+  document.querySelector('h1').firstChild.textContent = `${name} `;
+  document.title = `${name}・台股收盤速覽`;
   if (t === 'event') renderEvents();
   if (t === 'pick') picker.render();
+  if (map) renderMapPanel();
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
 }
 $('mkTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mk]'); if (b) { setMk(b.dataset.mk); history.replaceState(null, '', '#' + b.dataset.mk); } });
-// 從別頁連過來：#map=族群名稱、#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
-const [hk, hv] = location.hash.slice(1).split('=');
-if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; setTimeout(() => { state.mapMode = 'chain'; setMk('theme'); setTr('map'); }, 0); }
-else if (hk === 'map') setTimeout(() => mapOpen(decodeURIComponent(hv || '')), 0);
-else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setTimeout(() => { setMk('theme'); setTr('groups'); }, 0); }
-else if (hk === 'pick' || hk === 'secPick') setTimeout(() => { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); }, 0); // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
-else if (hk === 'impactSec') setTimeout(() => { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }, 0);
-else if (['market', 'theme', 'news', 'event'].includes(hk)) setTimeout(() => { setMk(hk); }, 0);
+document.querySelector('.pages').addEventListener('click', (e) => { // 市場和產業關係之間直接切換，不重新載入
+  const a = e.target.closest('a[data-page="radar"], a[data-page="map"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  if (a.dataset.page === 'map') { mapOpen(state.mapName || ''); if (!state.mapName) history.replaceState(null, '', '#map'); } else { setMk('market'); history.replaceState(null, '', 'radar.html'); }
+  window.scrollTo({ top: 0 });
+});
+// 從別頁連過來：#map（=族群名稱，可再加 :股票代號）、#chain=產業鏈代碼、#group=股票代號、#pick=選股分頁，或分頁名稱
+function route() {
+  const [hk, hv] = location.hash.slice(1).split('=');
+  if (hk === 'chain' && /^[0-9A-Z]{4}$/.test(hv || '')) { state.chainCode = hv; state.mapMode = 'chain'; setMk('map'); }
+  else if (hk === 'map') { const p = parseMapHash(hv); state.mapJump = !!p.id; mapOpen(p.name, p.id); }
+  else if (hk === 'group' && /^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; setMk('theme'); setTr('groups'); }
+  else if (hk === 'pick' || hk === 'secPick') { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); } // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
+  else if (hk === 'impactSec') { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }
+  else if (['market', 'theme', 'news', 'event'].includes(hk)) setMk(hk);
+}
+setTimeout(route, 0);
+window.addEventListener('hashchange', route);
