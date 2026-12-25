@@ -32,6 +32,8 @@ import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
 import { MAPS, mapOf, mapsWith } from './lib/group-map.js';
 import { mapHTML, eventMapsHTML } from './lib/group-ui.js';
+import { coNums } from './lib/co-nums.js';
+import { readPrefix } from './lib/backfill.js';
 import { initPicker } from './lib/pick-ui.js';
 import { EVENTS } from './lib/event-templates.js';
 import { groupIds, measure } from './lib/event-track.js';
@@ -375,7 +377,8 @@ function gapsNow() {
   if (state.gaps?.date === m.dates.at(-1)) return state.gaps.list;
   const covered = new Set([...THEME_DEFS.flatMap((t) => t.ids), ...THEMES.flatMap((t) => t.ids)]);
   let list = [];
-  try { list = themeGaps(m, covered, (id) => state.fine[id]); } catch (e) { /* 資料不足 */ }
+  const named = new Set(THEMES.map((t) => t.name)); // 和題材同名的分類，寫「其他」免得看起來像同一群
+  try { list = themeGaps(m, covered, (id) => state.fine[id]).map((g) => (named.has(g.cat) ? { ...g, cat: `其他${g.cat}` } : g)); } catch (e) { /* 資料不足 */ }
   state.gaps = { date: m.dates.at(-1), list };
   return list;
 }
@@ -383,6 +386,8 @@ function gapsNow() {
 // ---------- 題材輪動（四象限） ----------
 const QCOL = { lead: '--up', weak: '--ma1', lag: '--down', improve: '--ma2' };
 const stageTag = (x) => (!x ? '<span class="muted small" title="新加入名單，下次整理後才有">–</span>' : `${x.stage === '平靜' ? '<span class="muted small">平靜</span>' : `<span class="rot-s" style="--c:${STAGE[x.stage]?.c || 'var(--muted)'}" title="${esc(STAGE[x.stage]?.t || '')}">${esc(x.stage)}</span>`} ${dots(x)}`);
+// 近 20 日幾檔贏過大盤；平均被一兩檔拉高時標出來，並附中位數
+const wideCell = (w) => (!w ? '–' : `${w.win}/${w.n}${w.skew ? `<br><span class="rot-skew" title="平均比中位數高 ${(w.mean - w.mid).toFixed(1)} 個百分點，漲幅集中在少數幾檔">少數拉高，中位數 ${sPct(w.mid, 1)}</span>` : ''}`);
 function renderRotation() {
   const m = state.healthMkt || state.market;
   if (!m || m.dates.length < 30) { $('rotList').innerHTML = '<p class="empty">全市場行情下載中，完成後才會出現。</p>'; return; }
@@ -405,7 +410,7 @@ function renderRotation() {
     const r = k?.calc(t.ids), name = mapOf(t.name) ? `<button type="button" class="nm linklike" data-map="${esc(t.name)}" title="看圖解">${esc(t.name)}</button>` : esc(t.name);
     const top = t.ids.filter((id) => rs[id]).sort((a, b) => rs[b].rs - rs[a].rs).slice(0, 3);
     const moved = before && before !== t.quad;
-    return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${name}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num">${r ? `<span class="${tone(r.ex5)}">${sPct(r.ex5, 1)}</span>` : '–'}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="num">${k?.flow ? yi(r?.amt) : '–'}</td><td class="l">${stageTag(stage[t.name])}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、')}</td></tr>`;
+    return `<tr class="${moved ? 'moved' : ''}"><td class="l"><b>${name}</b></td><td class="l">${before ? (moved ? chip(before) : '<span class="muted small">相同</span>') : '–'}</td><td class="l">${moved ? '→ ' : ''}${chip(t.quad)}</td><td class="num">${r ? `<span class="${tone(r.ex5)}">${sPct(r.ex5, 1)}</span>` : '–'}</td><td class="num ${tone(t.ex20)}">${sPct(t.ex20, 1)}</td><td class="num">${wideCell(r?.wide)}</td><td class="num">${k?.flow ? yi(r?.amt) : '–'}</td><td class="l">${stageTag(stage[t.name])}</td><td class="l small">${top.map((id) => `${trLink(id, nameOf(id))} <span class="num muted">${rs[id].rs}</span>`).join('、')}</td></tr>`;
   }).join('');
 }
 // ---------- 今日異常 ----------
@@ -504,16 +509,22 @@ async function eventInfo() {
   for (const ev of EVENTS) out[ev.id] = { rec: record(ev, state.evHist, state.evLog), active: act.find((x) => x.ev.id === ev.id) || null };
   return out;
 }
+// 公司的月營收年增與近四季毛利率：只讀已經存下來的財報，不另外抓
+async function numsNow() {
+  const [rev, fq] = await Promise.all([readPrefix('rev:'), readPrefix('fq:')]);
+  if (state.numsRev !== rev || state.numsFq !== fq || state.numsInfo !== state.info) { state.nums = coNums(rev, fq, (id) => (state.info[id]?.industries || []).join('、')); state.numsRev = rev; state.numsFq = fq; state.numsInfo = state.info; }
+  return state.nums;
+}
 async function renderMap() {
   const mine = new Set(state.watch);
   const m = mapOf(state.mapName) || state.watch.map((id) => mapsWith(id)[0]).find(Boolean) || mapOf('機器人');
   state.mapName = m.name;
   $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
   const mk = state.healthMkt || state.market;
-  const [k, events] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null)]); // 行情還沒下載完就先只看文字
+  const [k, events, nums] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null), numsNow().catch(() => null)]); // 行情還沒下載完就先只看文字
   if (state.mapName !== m.name) return; // 等行情時又換了族群
   $('mapNote').textContent = k ? `行情 ${md(mk.dates.at(-1))}` : '行情下載完會加上近 5 日強弱';
-  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, link: (id) => trLink(id, nameOf(id)) });
+  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, nums, link: (id) => trLink(id, nameOf(id)) });
 }
 $('trCard').addEventListener('click', (e) => {
   const g = e.target.closest('[data-map]');

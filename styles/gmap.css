@@ -46,3 +46,9 @@
 .gmap-step .tag { margin-left: 6px; }
 .gmap-dirs { margin: 4px 0 8px; padding: 0; list-style: none; font-size: 14px; }
 .gmap-dirs li { padding: 4px 0; }
+/* 公司旁邊的營收、毛利率；近況的新舊與來源 */
+.gmap-num { font-size: 13px; }
+.gmap-now a { white-space: nowrap; }
+.gmap-now.old { color: var(--muted); }
+.gmap-stale { margin: 0 4px; border: 1px solid var(--warn); color: var(--warn); padding: 0 5px; font-size: 12px; }
+.gmap-nb { white-space: nowrap; margin-right: 8px; }

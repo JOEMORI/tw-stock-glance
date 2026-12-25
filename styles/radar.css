@@ -217,5 +217,6 @@
 #powerPanel > .row-between:first-child, #checkPanel > .sub-title:first-child { margin-top: 0; }
 #powerPanel #secSectors { margin-top: 26px; }
 .rot-tbl .tr-dots { margin-left: 4px; }
+.rot-skew { color: var(--warn); font-size: 12px; white-space: nowrap; }
 #secSectors .sec-body, #secSectors .flow-body { margin-top: 12px; }
 #clusterBody .tr-sub { margin-top: 20px; }

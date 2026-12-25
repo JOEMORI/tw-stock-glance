@@ -55,6 +55,7 @@ import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuil
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { initPeers } from './lib/peers-ui.js';
 import { placeHTML, placeLines } from './lib/group-ui.js';
+import { coNums } from './lib/co-nums.js';
 import { MAPS, placesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { dayStats, decompose } from './lib/decompose.js';
@@ -408,14 +409,22 @@ $('relForm').addEventListener('submit', async (e) => {
 // ---------- 同業與集團（lib/peers-ui.js） ----------
 const peersUI = initPeers({ state, nameOf, stockLink });
 // 在產業的位置：有族群圖解的看圖解，沒有的列櫃買中心的官方環節
+// 月營收年增與近四季毛利率：只讀已經存下來的財報
+async function numsNow() {
+  const [rev, fq] = await Promise.all([readPrefix('rev:'), readPrefix('fq:')]);
+  if (state.numsRev !== rev || state.numsFq !== fq || state.numsInfo !== state.info) { state.nums = coNums(rev, fq, (x) => (state.info[x]?.industries || []).join('、')); state.numsRev = rev; state.numsFq = fq; state.numsInfo = state.info; }
+  return state.nums;
+}
 async function renderPlace() {
   const id = state.cur, m = state.market;
   if (!id || state.tab !== 'rel') return;
   if (placesOf(id).length) {
     const day = m?.dates?.length >= 30 ? `${m.dates.at(-1)}:${m.dates.length}` : null;
+    const nums = await numsNow().catch(() => null);
+    if (id !== state.cur) return;
     if (day && state.placeCalc?.day !== day) state.placeCalc = { day, calc: spreadOf(m) };
     $('placeNote').textContent = day ? `行情 ${md(m.dates.at(-1))}` : '';
-    $('placeBody').innerHTML = placeHTML(id, { esc, sPct, tone, nameOf, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, link: (x) => stockLink(x, nameOf(x)) });
+    $('placeBody').innerHTML = placeHTML(id, { esc, sPct, tone, nameOf, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, nums, link: (x) => stockLink(x, nameOf(x)) });
     return;
   }
   const pos = positions(await loadChains(), id);
@@ -2931,7 +2940,7 @@ function packOf(id) {
     cond: cd && { score: cd.score, revMin3: cd.parts.revMin3.v, opChg: cd.parts.opChg.v, gmChg: cd.parts.gmChg.v },
     warns: [...(state.fundSig?.[id] || []).map((x) => x.text), rs != null && rs <= 10 && '走勢在全市場最弱的 10%', cd && cd.score <= 20 && '體質分在最差的 20%', warnTag(warnOf(state.warn, id), state.warn) && warnLine(warnOf(state.warn, id), state.warn)].filter(Boolean),
     chips: ch && { f5: ch.inst?.w5?.f, t5: ch.inst?.w5?.t, f20: ch.inst?.w20?.f, t20: ch.inst?.w20?.t, notes: ch.signals.slice(0, 5).map((x) => x.t) },
-    place: placeLines(id),
+    place: placeLines(id, state.nums),
     holders: sh.length > 1 ? { big: sh.at(-1).big, chg: sh.at(-1).big - sh.at(-2).big } : null,
     events: (state.cal[id] || []).filter((e) => e.who?.self && daysTo(e.date) >= 0).map((e) => ({ date: e.date, t: e.t })),
     anns: (state.anns || {})[id] || [], news: mergeNews(newsItems(id)).map((n) => ({ date: n.date, title: n.title, source: n.srcs?.[0] || n.source })),
@@ -2945,7 +2954,7 @@ function paintAi() {
   $('aiMsg').textContent = '';
   $('aiText').scrollTop = 0;
 }
-$('sAi').addEventListener('click', () => { paintAi(); $('aiDlg').showModal(); });
+$('sAi').addEventListener('click', async () => { paintAi(); $('aiDlg').showModal(); if (!state.nums) { await numsNow().catch(() => null); paintAi(); } });
 $('aiClose').addEventListener('click', () => $('aiDlg').close());
 $('aiAsk').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { aiAsk = b.dataset.v; paintAi(); } });
 $('aiCopy').addEventListener('click', async () => {

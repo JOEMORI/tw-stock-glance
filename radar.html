@@ -72,8 +72,8 @@
       <div id="mapBar" class="gmap-bar" hidden><div id="mapMode" class="seg" role="group" aria-label="圖解種類"><button type="button" data-v="map" aria-pressed="true">族群圖解</button><button type="button" data-v="chain" aria-pressed="false">官方產業鏈</button></div><span id="mapNote" class="muted small"></span></div></div>
     <div id="powerPanel">
       <div class="row-between"><h3 class="sub-title">每個題材現在強不強</h3><span id="rotNote" class="muted small"></span></div>
-      <p class="muted small ww-sub">成分股每日平均報酬和全市場比較，分成領先、轉弱、改善、落後；最近 5 天換了狀態的排最前面。階段看的是新聞、營收、籌碼、美股、放量等訊號。</p>
-      <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>5 日比大盤</th><th>20 日比大盤</th><th>法人 5 日</th><th class="l">階段</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
+      <p class="muted small ww-sub">成分股每日平均報酬和全市場比較，分成領先、轉弱、改善、落後；最近 5 天換了狀態的排最前面。贏大盤檔數看近 20 日，平均被一兩檔拉高時會標出中位數。階段看的是新聞、營收、籌碼、美股、放量等訊號。</p>
+      <div class="table-box"><table class="tbl rot-tbl"><thead><tr><th class="l">題材</th><th class="l">5 天前</th><th class="l">現在</th><th>5 日比大盤</th><th>20 日比大盤</th><th title="近 20 日漲幅超過全市場平均的檔數">贏大盤檔數</th><th>法人 5 日</th><th class="l">階段</th><th class="l">最強的成分股（相對強度）</th></tr></thead><tbody id="rotList"></tbody></table></div>
       <p id="rotGap" class="rot-gap small" hidden></p>
       <div class="row-between"><h3 class="sub-title">有動靜的題材</h3><span id="trNote" class="muted small"></span></div>
       <div id="stageBody"></div>
@@ -96,7 +96,7 @@
       <div id="mapView">
         <div id="mapPick" class="cat-seg" role="group" aria-label="選擇族群"></div>
         <div id="mapBody"></div>
-        <p class="muted small">公司定位依主要業務整理（2026/12），每段只列代表公司。影響方向與未來方向是依產業關係和公開資料的推論，沒有驗證過股價，不是買賣訊號。</p>
+        <p class="muted small">公司定位依主要業務整理（2026/12），每段只列代表公司。未來方向是依公開資料的推論，沒有驗證過股價，不是買賣訊號。</p>
       </div>
       <div id="chainPanel" hidden>
       <div class="row-between"><h3 class="sub-title">官方產業鏈：資金在上中下游的哪一段</h3><span id="chainNote" class="muted small"></span></div>
