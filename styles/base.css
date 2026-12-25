@@ -76,3 +76,4 @@ a:hover { color: var(--muted); }
 .upd-go { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0; }
 .upd-man summary { cursor: pointer; color: var(--muted); }
 .upd-bad { color: var(--warn); }
+.ver-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }

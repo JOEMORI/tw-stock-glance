@@ -64,7 +64,7 @@ import { countIds, mapOf, placesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { dayStats, decompose } from './lib/decompose.js';
 import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
-import { renderUpdate } from './lib/update-ui.js';
+import { renderUpdate, watchUpdate, updateText } from './lib/update-ui.js';
 import { buildPack, ASKS } from './lib/ai-pack.js';
 import { makeBackup, applyBackup, checkBackup, summarize, toBlob, fromFile } from './lib/backup.js';
 import { loadEventResults, impactOf } from './lib/event-results.js';
@@ -1612,7 +1612,19 @@ $('saveSettings').addEventListener('click', async () => {
   renderMain();
 });
 
+// 新版提醒：打開就查，不等資料下載。設定裡也有「檢查更新」
+$('verNow').textContent = chrome.runtime.getManifest().version;
+watchUpdate($('updBar')).catch(() => {});
+$('verCheck').addEventListener('click', async () => {
+  $('verCheck').disabled = true;
+  $('verMsg').textContent = '檢查中';
+  const r = await renderUpdate($('updBar'), { force: true }).catch(() => ({ state: 'offline' }));
+  $('verMsg').textContent = updateText(r);
+  $('verCheck').disabled = false;
+  if (!$('updBar').hidden) $('updBar').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 $('refresh').addEventListener('click', async () => {
+  renderUpdate($('updBar'), { force: true }).catch(() => {});
   loadMarketStrip(true);
   const mk = loadMarket();
   await refreshAll(true);
@@ -2907,7 +2919,6 @@ async function init() {
   collectConferences().then((c) => { state.confs = c; }).catch(() => {});
   collectAnnouncements().then((x) => { state.anns = x; renderObsSide(); renderAnns(); renderHighlights(); renderWatch(); radarBadge(); }).catch(() => {});
   await initHolidays();
-  renderUpdate($('updBar'));
   // 全市場行情（交易所）和個股股價（Yahoo）是不同來源，同時下載
   const mk = loadMarket();
   // 從別處點進來、不在自選股的股票（在新分頁開啟時）先載入，不必等自選股全部更新完

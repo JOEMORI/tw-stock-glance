@@ -19,7 +19,7 @@ import { readWarn, warnOf } from './lib/warn.js';
 import { loadCalendar } from './lib/calendar.js';
 import { getHoldings } from './lib/tracking.js';
 import { todayOdds } from './lib/lab-data.js';
-import { renderUpdate } from './lib/update-ui.js';
+import { watchUpdate } from './lib/update-ui.js';
 import { easyLines, easySummary, speech, spoken } from './lib/easy.js';
 import { $, esc, fmtP, tone } from './lib/format.js';
 
@@ -122,6 +122,7 @@ $('ezFirst').addEventListener('change', () => chrome.storage.local.set({ easyFir
 window.addEventListener('pagehide', stop);
 
 async function init() {
+  watchUpdate($('updBar'), { page: 'easy.html' }).catch(() => {});
   document.documentElement.dataset.convention = (await getSettings()).convention;
   const c = await chrome.storage.local.get(['easyFirst', 'easyRate']);
   $('ezFirst').checked = !!c.easyFirst;
@@ -130,7 +131,6 @@ async function init() {
   speechSynthesis.getVoices(); // 有些瀏覽器第一次拿是空的，先叫一次
   S.watch = await getWatchlist();
   try { S.info = await getStockInfo(); } catch (e) { S.info = {}; }
-  renderUpdate($('updBar'), { page: 'easy.html' });
   await refresh();
 }
 // 先用上次的資料畫，再補今天的
