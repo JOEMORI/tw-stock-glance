@@ -65,19 +65,24 @@ await test('觀測站季報與營收：寫入 fq:、rev:，不覆蓋交易所 op
       body = Buffer.from(fx('mops_fin_sii_115Q2.html').toString('utf8').replace('第二季', '第一季').replace('49.33', '22.00'));
     }
     if (/t21sc03_115_10_0/.test(url)) body = fx(/\/sii\//.test(url) ? 'mops_rev_sii_115_10.html' : 'mops_rev_otc_115_10.html');
+    if (/sii\/t21sc03_115_10_1/.test(url)) body = fx('mops_rev_sii_115_10_ky.html'); // 外國公司（-KY）另外一頁
     return { ok: true, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) };
   };
   // 交易所 openapi 已經有的 10 月營收（應保留）
-  await chrome.storage.local.set({ 'rev:2026-10': { 2330: [1, 2, 3, 4, 5] } });
+  // 測試檔只有 10 月；之後的月份先標成抓過，才不會被當成觀測站在擋
+  const later = bf.publishedMonths().filter((m) => m > '2026-10').map((m) => [m, Object.fromEntries(bf.REV_PAGES.map((k) => [k, true]))]);
+  await chrome.storage.local.set({ 'rev:2026-10': { 2330: [1, 2, 3, 4, 5] }, bf: { fin: {}, rev: Object.fromEntries(later), pe: {}, tries: {} } });
   const r = await bf.ensureMopsHistory();
   assert.ok(r.wrote >= 3);
-  assert.equal(r.done, true, '沒傳進度函式也要算完成');
+  assert.equal(r.done, false, '後面幾個月連續空白，當成被擋先停');
   assert.ok(calls.some((u) => /t21sc03_115_10_0/.test(u)));
   const got = await chrome.storage.local.get(['fq:2026Q2', 'fq:2026Q1', 'rev:2026-10', 'bf']);
   assert.equal(got['fq:2026Q2']['2330'][3], 49.33);
   assert.equal(got['fq:2026Q2']['6488'][3], 11.87, '上櫃也有');
   assert.deepEqual(got['rev:2026-10']['2330'], [1, 2, 3, 4, 5], 'openapi 的資料不被覆蓋');
   assert.equal(got['rev:2026-10']['1101'][0], 16357176000, '其他股票補進來');
+  assert.equal(got['rev:2026-10']['3665'][0], 11846162000, 'KY 公司在外國公司那一頁，也要補進來');
+  assert.equal(got.bf.rev['2026-10'].sii1, true); assert.ok(calls.some((u) => /sii\/t21sc03_115_9_1/.test(u)));
   assert.equal(got.bf.fin['2026Q2'].sii, true);
   assert.equal(got.bf.tries['fin:2025Q4:sii'].n, 1, '沒資料的季度記一次，之後再試');
   const f = await financialsOf('2330');
@@ -87,6 +92,38 @@ await test('觀測站季報與營收：寫入 fq:、rev:，不覆蓋交易所 op
   calls.length = 0;
   await bf.ensureMopsHistory();
   assert.equal(calls.length, 0);
+});
+
+await test('觀測站在擋（連續空白）：停手、不記成沒資料，6 小時後接著抓', async () => {
+  const calls = [], clock = Date.now, before = await chrome.storage.local.get(null);
+  let open = false;
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    const m = url.match(/\/(sii|otc)\/t21sc03_(\d+)_(\d+)_/);
+    const body = open && m ? Buffer.concat([Buffer.from(`${m[2]}/${m[3]} `), Buffer.from(fx('mops_rev_sii_115_10_ky.html').toString('latin1').replaceAll('115\xa6~10', `${m[2]}\xa6~${m[3]}`), 'latin1')]) : Buffer.from('');
+    return { ok: true, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) };
+  };
+  const fin = Object.fromEntries(bf.publishedQuarters().map((q) => [q.key, { sii: true, otc: true }]));
+  await chrome.storage.local.set({ bf: { fin, rev: {}, pe: { '2026-01-02': '2026-01-02' }, tries: {} } });
+  const r = await bf.ensureMopsHistory();
+  assert.equal(calls.length, 4, '連續四份空白就停'); assert.equal(r.done, false);
+  let got = (await chrome.storage.local.get('bf')).bf;
+  assert.deepEqual(got.tries, {}, '不記成失敗'); assert.ok(got.hold);
+  assert.equal(got.pe['2026-01-02'], '2026-01-02', '不動本益比的進度');
+  await bf.ensureMopsHistory(); assert.equal(calls.length, 4, '6 小時內不再問');
+  open = true; Date.now = () => clock() + 7 * 3600e3;
+  try { const r2 = await bf.ensureMopsHistory(); assert.equal(r2.done, true); assert.equal(r2.wrote, bf.REV_MONTHS * 4); } finally { Date.now = clock; }
+  got = (await chrome.storage.local.get('bf')).bf; assert.equal(got.hold, undefined); assert.equal(Object.keys(got.rev).length, bf.REV_MONTHS);
+  await chrome.storage.local.remove(Object.keys(await chrome.storage.local.get(null))); await chrome.storage.local.set(before);
+});
+await test('財報營收和本益比同時補：各寫各的進度，不互相蓋掉', async () => {
+  await chrome.storage.local.set({ bf: { fin: {}, rev: {}, pe: {}, tries: {} } });
+  const a = (await chrome.storage.local.get('bf')).bf, b = structuredClone(a);
+  a.rev['2026-10'] = { sii1: true }; a.tries['fin:2025Q4:sii'] = { n: 1, at: 1 };
+  b.pe['2026-01-02'] = 'na'; b.tries['pe:2026-01-09'] = { n: 1, at: 1 };
+  await bf.saveBf(a, 'mops'); await bf.saveBf(b, 'pe');
+  const got = (await chrome.storage.local.get('bf')).bf;
+  assert.equal(got.rev['2026-10'].sii1, true); assert.equal(got.pe['2026-01-02'], 'na'); assert.deepEqual(Object.keys(got.tries).sort(), ['fin:2025Q4:sii', 'pe:2026-01-09']);
 });
 
 console.log('估值位置');

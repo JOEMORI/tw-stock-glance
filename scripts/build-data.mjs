@@ -94,6 +94,10 @@ write('intel.json', { builtAt: new Date().toISOString(), items: intel.map(({ b, 
 // 公告：每檔一個檔案，手機只抓自選股的
 for (const f of fs.readdirSync(path.join(OUT, 'anns'))) fs.unlinkSync(path.join(OUT, 'anns', f));
 for (const [id, l] of Object.entries(anns || {})) write(`anns/${id}.json`, l.map(({ at, ...x }) => x));
+// 族群圖解的公司：近 45 天和營運有關的公告，插件讀這一個檔（電腦沒開的日子也補得齊）
+const { buildCoAnns } = await import('../lib/co-anns.js');
+const { MAPS, idsOf } = await import('../lib/group-map.js');
+write('co-anns.json', { builtAt: new Date().toISOString(), list: buildCoAnns(anns || {}, [...new Set(MAPS.flatMap(idsOf))]) });
 write('calendar.json', { confs: confs || {}, exr: exr || {} });
 if (sh) write('tdcc.json', sh);
 // 大事結果：接著上次發布的往下累積

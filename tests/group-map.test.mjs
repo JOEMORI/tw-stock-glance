@@ -14,7 +14,7 @@ test('三份名單同一個來源：族群強弱、題材雷達、圖解的成�
   for (const d of THEME_DEFS) assert.ok(d.zh?.length && d.en?.length && Array.isArray(d.us) && d.ids.length >= 3, d.name);
   for (const [k, v] of Object.entries(NOT_COUNTED)) for (const id of v) assert.ok(idsOf(mapOf(k)).includes(id) && !THEMES.find((t) => t.name === k).ids.includes(id), k + id);
   const has = (n, id) => THEMES.find((t) => t.name === n).ids.includes(id);
-  assert.ok(has('網通', '2345') && has('封測 / 先進封裝', '6223') && !has('ASIC / IP 設計服務', '2454') && !has('PCB / CCL', '1802'));
+  assert.ok(has('網通', '2345') && has('封測 / 先進封裝', '6223') && !has('ASIC / IP 設計服務', '2454') && !has('PCB / CCL', '1802') && has('PCB / CCL', '1303'));
   assert.ok(has('散熱', '6805') && has('手機零組件', '6805') && has('機器人', '2464') && has('機器人', '3023') && !has('機器人', '2365'));
 });
 test('代號存在、同族群不重複、文字不含破折號', () => {
@@ -101,7 +101,7 @@ test('近況逐則標新舊、附來源；沒留下出處的照實寫', async ()
   const opt = { esc: String, link: (x) => x, mine: new Set(), calc: null, sPct: String, tone: () => '' };
   const now = mapHTML(mapOf('重電'), { ...opt, today: Date.UTC(2026, 11, 25) }), later = mapHTML(mapOf('重電'), { ...opt, today: Date.UTC(2027, 3, 20) });
   assert.doesNotMatch(now, /較舊/); assert.match(later, /較舊/); assert.ok(now.includes(NOW['1513'][3]));
-  assert.match(mapHTML(mapOf('機器人'), opt), /沒留下出處/);
+  assert.ok(Object.values(NOW).every((n) => n[3] || n[2] === '財報')); assert.doesNotMatch(mapHTML(mapOf('機器人'), opt), /沒留下出處/); // 每一則都有出處，財報的在公開資訊觀測站
 });
 test('公司旁邊的營收與毛利率：建商改看近四季、金融業不列、沒資料不出現', async () => {
   const { coNums, stageNums, whereOf } = await import('../lib/co-nums.js');

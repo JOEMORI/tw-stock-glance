@@ -49,6 +49,10 @@
 /* 公司旁邊的營收、毛利率；近況的新舊與來源 */
 .gmap-num { font-size: 13px; }
 .gmap-now a { white-space: nowrap; }
+.gmap-ann { font-size: 13px; overflow-wrap: anywhere; }
+.gmap-anns { margin: 0 0 8px; padding-left: 18px; font-size: 14px; }
+.gmap-anns li { margin: 2px 0; overflow-wrap: anywhere; }
+.gmap-kind { display: inline-block; margin-right: 6px; border: 1px solid var(--line); padding: 0 5px; font-size: 12px; color: var(--muted); }
 .gmap-now.old { color: var(--muted); }
 .gmap-stale { margin: 0 4px; border: 1px solid var(--warn); color: var(--warn); padding: 0 5px; font-size: 12px; }
 .gmap-nb { white-space: nowrap; margin-right: 8px; }

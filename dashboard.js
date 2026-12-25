@@ -55,6 +55,7 @@ import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuil
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { initPeers } from './lib/peers-ui.js';
 import { placeHTML, placeLines } from './lib/group-ui.js';
+import { loadCoAnns } from './lib/co-anns.js';
 import { coNums } from './lib/co-nums.js';
 import { MAPS, placesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
@@ -420,11 +421,11 @@ async function renderPlace() {
   if (!id || state.tab !== 'rel') return;
   if (placesOf(id).length) {
     const day = m?.dates?.length >= 30 ? `${m.dates.at(-1)}:${m.dates.length}` : null;
-    const nums = await numsNow().catch(() => null);
+    const [nums, anns] = await Promise.all([numsNow().catch(() => null), loadCoAnns([id]).catch(() => null)]);
     if (id !== state.cur) return;
     if (day && state.placeCalc?.day !== day) state.placeCalc = { day, calc: spreadOf(m) };
     $('placeNote').textContent = day ? `行情 ${md(m.dates.at(-1))}` : '';
-    $('placeBody').innerHTML = placeHTML(id, { esc, sPct, tone, nameOf, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, nums, link: (x) => stockLink(x, nameOf(x)) });
+    $('placeBody').innerHTML = placeHTML(id, { esc, sPct, tone, md, anns, nameOf, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, nums, link: (x) => stockLink(x, nameOf(x)) });
     return;
   }
   const pos = positions(await loadChains(), id);

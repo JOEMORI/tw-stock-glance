@@ -30,8 +30,9 @@ import { initHolidays, closedName } from './lib/holidays.js';
 import { lastReadyTime } from './lib/time.js';
 import { pipelineNotice } from './lib/freshness.js';
 import { loadGroups, groupRows, groupHTML } from './lib/groups.js';
-import { MAPS, mapOf, mapsWith } from './lib/group-map.js';
+import { MAPS, idsOf, mapOf, mapsWith } from './lib/group-map.js';
 import { mapHTML, eventMapsHTML } from './lib/group-ui.js';
+import { loadCoAnns } from './lib/co-anns.js';
 import { coNums } from './lib/co-nums.js';
 import { readPrefix } from './lib/backfill.js';
 import { initPicker } from './lib/pick-ui.js';
@@ -521,10 +522,10 @@ async function renderMap() {
   state.mapName = m.name;
   $('mapPick').innerHTML = MAPS.map((x) => `<button type="button" data-map="${esc(x.name)}" aria-pressed="${x === m}">${esc(x.name)}</button>`).join('');
   const mk = state.healthMkt || state.market;
-  const [k, events, nums] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null), numsNow().catch(() => null)]); // 行情還沒下載完就先只看文字
+  const [k, events, nums, anns] = await Promise.all([mk?.dates?.length >= 30 ? chainCalc().catch(() => null) : null, eventInfo().catch(() => null), numsNow().catch(() => null), loadCoAnns([...new Set(MAPS.flatMap(idsOf))]).catch(() => null)]); // 行情還沒下載完就先只看文字
   if (state.mapName !== m.name) return; // 等行情時又換了族群
   $('mapNote').textContent = k ? `行情 ${md(mk.dates.at(-1))}` : '行情下載完會加上近 5 日強弱';
-  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, nums, link: (id) => trLink(id, nameOf(id)) });
+  $('mapBody').innerHTML = mapHTML(m, { esc, sPct, tone, md, mine, events, calc: k?.calc, nums, anns, link: (id) => trLink(id, nameOf(id)) });
 }
 $('trCard').addEventListener('click', (e) => {
   const g = e.target.closest('[data-map]');
