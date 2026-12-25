@@ -106,10 +106,11 @@ await test('股票清單：上市、上櫃、ETF 與產業名稱', () => {
   assert.equal(INDUSTRY['24'], '半導體業');
 });
 await test('月營收：民國年月換算、單位千元換成元', () => {
-  const r = parseRevenue(fx('open_rev_l.json'));
+  const [r, ...more] = parseRevenue(fx('open_rev_l.json'));
+  assert.equal(more.length, 0);
   assert.equal(r.ym, '2026-10');
   assert.deepEqual(r.map['1101'], [16357176000, 14321556000, 13882248000, 129405701000, 123320545000]);
-  assert.equal(parseRevenue(fx('open_rev_o.json')).ym, '2026-10');
+  assert.equal(parseRevenue(fx('open_rev_o.json'))[0].ym, '2026-10');
 });
 await test('停券預告', () => {
   const s = parseSuspension(fx('open_bfi84u.json'));
@@ -118,13 +119,13 @@ await test('停券預告', () => {
   assert.ok(s[0].end >= s[0].date);
 });
 await test('季財報：累計數字（千元）', () => {
-  const p = parseFinancials([{ 年度: '115', 季別: '3', 公司代號: '2330', 營業收入: '3898726974.00', '營業毛利（毛損）淨額': '2603984766.00', '營業利益（損失）': '2302013957.00', '基本每股盈餘（元）': '78.75' }]);
+  const [p] = parseFinancials([{ 年度: '115', 季別: '3', 公司代號: '2330', 營業收入: '3898726974.00', '營業毛利（毛損）淨額': '2603984766.00', '營業利益（損失）': '2302013957.00', '基本每股盈餘（元）': '78.75' }]);
   assert.equal(p.key, '2026Q3');
   assert.deepEqual(p.map['2330'], [3898726974000, 2603984766000, 2302013957000, 78.75]);
 });
 
 await test('季財報：櫃買的英文欄位也讀得到', () => {
-  const p = parseFinancials([{ Year: '115', Season: '3', SecuritiesCompanyCode: '6147', 營業收入: '19968972.00', '營業毛利（毛損）': '5716290.00', '營業利益（損失）': '3723539.00', '基本每股盈餘（元）': '4.33' }]);
+  const [p] = parseFinancials([{ Year: '115', Season: '3', SecuritiesCompanyCode: '6147', 營業收入: '19968972.00', '營業毛利（毛損）': '5716290.00', '營業利益（損失）': '3723539.00', '基本每股盈餘（元）': '4.33' }]);
   assert.deepEqual(p.map['6147'], [19968972000, 5716290000, 3723539000, 4.33]);
 });
 await test('新聞：Google 時間錯置的舊聞濾掉', async () => {
@@ -149,7 +150,7 @@ await test('新增自選股：不需要 FinMind，股價、法人、本益比、
     return new Response('{}', { status: 404 });
   };
   const exch = await import('../lib/exchange.js');
-  const rv = parseRevenue(fx('open_rev_l.json'));
+  const [rv] = parseRevenue(fx('open_rev_l.json'));
   rv.map['2330'] = [3e11, 2.9e11, 2.5e11];
   await chrome.storage.local.set({ ['rev:' + rv.ym]: rv.map, ['arc:' + D]: { date: D, i: parse.twI(fx('twse_t86.json'), D), v: parse.twV(fx('twse_bwibbu.json'), D), ok: {} }, arcVer: 1,
     stockinfo: { fetchedAt: Date.now(), src: 'ex', map: { 2330: { name: '台積電', type: 'twse', industries: ['半導體業'] } } } });

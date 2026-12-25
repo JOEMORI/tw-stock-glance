@@ -3,6 +3,7 @@
 //    只有「今天新發生」的訊號才計入圖示數字與通知，持續狀態（如營收連續年增）不通知。
 // 2. 每個交易日台灣時間 21:40 補抓全市場融資融券、借券與分點，算籌碼訊號（價跌資增、主力連買、隔日沖等），有新訊號就通知「晚間籌碼」。
 // 3. 每週六台灣時間 09:00 更新集保大戶持股、記下各檔下週波動區間（下週週報用來對照），並通知週報已準備好。
+// 時間到的時候 Chrome 沒開或電腦睡著，重開之後補跑（lib/jobs.js）；資料還沒公布或連不上會再試兩次。
 import { getWatchlist, getSettings, getObserve, getKeywords } from './lib/storage.js';
 import { classify } from './lib/intel.js';
 import { collectAnnouncements } from './lib/announce.js';
@@ -12,7 +13,8 @@ import { ensureWarn, warnOf, warnLine } from './lib/warn.js';
 import { ensureRevenue, ensureFinancials } from './lib/exchange.js';
 import { ensureMopsHistory, ensurePeHistory, readPrefix } from './lib/backfill.js';
 import { analyze, weekBand, weekKeyOf, alertSignals, signalReliability, weakSignal } from './lib/indicators.js';
-import { nextRefreshTime, READY, lastReadyTime } from './lib/time.js';
+import { lastReadyTime } from './lib/time.js';
+import { DAILY, WEEKLY, MARGIN, dueTime, nextTime, isLate, retryAt, startJob, lastTry } from './lib/jobs.js';
 import { loadShareholding } from './lib/tdcc.js';
 import { getRelations } from './lib/relations.js';
 import { ensureMarket, ensureDetail, readDetail, readMarket } from './lib/market.js';
@@ -40,23 +42,22 @@ import { OPEN_MIN, CLOSE_MIN, inSession, twClock, todayQuotes, refOf, freshEvent
 import { loadMine, withRefs, refreshQuotes, refreshBase, refreshFut, readTicks, readPace, rowsOf, preRowsOf } from './lib/live.js';
 import { PRE_MIN, idxEvents, whyLive, liveNotice, preNotice, splitNotices, batchNotice } from './lib/live-calc.js';
 
-const DAILY = 'daily-refresh';
-const WEEKLY = 'weekly-report';
-const MARGIN = 'margin-refresh';
 const LIVE = 'intraday-check';
 
-function nextSaturday9(now = Date.now()) {
-  const d = new Date(now);
-  d.setUTCHours(1, 0, 0, 0); // 台灣時間 09:00
-  while (d.getUTCDay() !== 6 || d.getTime() <= now) d.setUTCDate(d.getUTCDate() + 1);
-  return d.getTime();
-}
+const getJobs = async () => (await chrome.storage.local.get('jobs')).jobs || {};
+// 先讀再寫要排隊，兩個工作同時記才不會互相蓋掉
+const setJob = (name, rec) => navigator.locks.request('tsg-jobs', async () => chrome.storage.local.set({ jobs: { ...(await getJobs()), [name]: rec } }));
 
 async function schedule() {
   closedNow = (await initHolidays()) || {};
-  chrome.alarms.create(DAILY, { when: nextRefreshTime(Date.now()) });
-  chrome.alarms.create(WEEKLY, { when: nextSaturday9() });
-  chrome.alarms.create(MARGIN, { when: nextRefreshTime(Date.now(), READY.margin) });
+  const jobs = await getJobs(), now = Date.now();
+  for (const name of [DAILY, MARGIN, WEEKLY]) {
+    if (!jobs[name]) await setJob(name, { due: dueTime(name, now), done: true }); // 剛安裝、剛從舊版升上來：這一次由頁面自己抓，不補跑
+    if (!isLate(name, jobs[name], now)) { chrome.alarms.create(name, { when: nextTime(name, now) }); continue; }
+    // 要補跑的：背景程式常被喚醒，已經排在近期的就不重排，不然會一直往後延
+    const at = retryAt(name, jobs[name], now), cur = await chrome.alarms.get(name);
+    if (!cur || cur.scheduledTime < now - 60e3 || cur.scheduledTime > at) chrome.alarms.create(name, { when: at });
+  }
   // 盤中檢查：已經排好的不重排（背景程式常被喚醒，每次重排會一直往後延）
   const cur = await chrome.alarms.get(LIVE);
   if (!cur || cur.scheduledTime < Date.now() - 60e3) chrome.alarms.create(LIVE, { when: nextLiveTime(Date.now(), closedNow) });
@@ -98,11 +99,13 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     const closed = await initHolidays();
     const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
     const tradingDay = !closed[today] && ![0, 6].includes(new Date(today + 'T00:00:00Z').getUTCDay());
-    if (alarm.name === DAILY && tradingDay) await dailyRefresh();
-    if (alarm.name === WEEKLY) await weeklyNotice();
-    if (alarm.name === MARGIN) await noticeUpdate().catch(() => {});
-    if (alarm.name === MARGIN) await scanEvents().catch(() => {}); // 大事拆解：只記錄，不通知
-    if (alarm.name === MARGIN && tradingDay) await marginRefresh();
+    if (alarm.name === DAILY) await runJob(DAILY, dailyRefresh);
+    if (alarm.name === WEEKLY) await runJob(WEEKLY, weeklyNotice);
+    if (alarm.name === MARGIN) await runJob(MARGIN, async (job) => {
+      await noticeUpdate().catch(() => {});
+      await scanEvents().catch(() => {}); // 大事拆解：只記錄，不通知
+      await marginRefresh(job);
+    });
     if (alarm.name === LIVE) {
       // 先排下一次再檢查，才能穩定每 30 秒一次；上一次還沒做完的話這次會略過
       chrome.alarms.create(LIVE, { when: nextLiveTime(Date.now(), closed) });
@@ -115,12 +118,29 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 });
 
+// 一次只跑一個工作；沒輪到的由 schedule() 一分鐘後再排。收盤整理還沒做完，就先不跑晚上的
+// job：{ date: 該是哪一天的資料, last: 最後一次嘗試, done: 記成做完（要在發通知之前呼叫，中途被關掉也不會重複通知） }
+// 工作丟出錯誤代表資料還沒到，稍後再試
+async function runJob(name, fn) {
+  await navigator.locks.request('tsg-job', { ifAvailable: true }, async (mine) => {
+    if (!mine) return;
+    const jobs = await getJobs(), now = Date.now();
+    if (jobs[name] && !isLate(name, jobs[name], now)) return;
+    if (name === MARGIN && isLate(DAILY, jobs[DAILY], now)) return;
+    const rec = startJob(name, jobs[name], now);
+    await setJob(name, rec);
+    const done = () => setJob(name, { ...rec, done: true });
+    try { await fn({ date: new Date(rec.due + 8 * 3600e3).toISOString().slice(0, 10), last: lastTry(rec), done }); await done(); } catch (e) { console.warn(name, e); }
+  });
+}
+
+const mdOf = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 async function stockName(id) {
   const { stockinfo } = await chrome.storage.local.get('stockinfo');
   return stockinfo?.map?.[id]?.name || id;
 }
 
-async function dailyRefresh() {
+async function dailyRefresh(job) {
   await initHolidays();
   const ids = await getWatchlist();
   const { alerts = {} } = await chrome.storage.sync.get('alerts');
@@ -141,6 +161,8 @@ async function dailyRefresh() {
   } catch (e) {
     // 交易所連不上時，畫面打開時會再補
   }
+  // 當天的行情還沒抓到（網路剛連上、交易所沒回應、臨時休市）：先不整理，免得拿前一天的訊號再通知一次
+  if (!job.last && !(detail?.date >= job.date)) throw new Error('當天的行情還沒有');
   // 大盤體質、相對強度、題材輪動：只用全市場行情，不增加查詢
   let pulse = null;
   try { pulse = pulseOf(mk, THEMES); } catch (e) { /* 行情不足時略過 */ }
@@ -154,6 +176,7 @@ async function dailyRefresh() {
   const fcItems = [];
   const { stockinfo: si0 } = await chrome.storage.local.get('stockinfo');
   const ivRef = {};
+  let traded = detail?.date >= job.date; // 這一天真的有開盤
   for (const id of ids) {
     try {
       const raw = await loadStock(id, { force: true });
@@ -172,6 +195,8 @@ async function dailyRefresh() {
       const a = analyze(patchData(raw, detail, id));
       const rf = refOf(a, si0?.map?.[id]?.name || id);
       if (rf) ivRef[id] = { ...rf, type: si0?.map?.[id]?.type || '' };
+      if (a.empty || a.last.time < job.date) continue; // 這檔最後一天不是今天（停牌、臨時休市）：訊號是舊的
+      traded = true;
       const al = alertSignals(a, alerts[id]).events;
       if (al.length) alerted.push({ id, t: al.map((x) => x.t).join('、'), close: a.last.close });
       // 指標成績單：記下今天收盤時的指標（只記最新交易日）
@@ -198,6 +223,7 @@ async function dailyRefresh() {
   await collectConferences({ force: true }).catch(() => {});
   await collectExRights({ force: true }).catch(() => {});
   await chrome.storage.local.set({ revSeen });
+  await job.done();
   if (detail?.date) await recordPreds(detail.date, preds, { version: modelVersion(models) }).catch(() => {});
   if (revNews.length) {
     const fmtRev = (v) => (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 億' : Math.round(v / 1e4).toLocaleString('en-US') + ' 萬');
@@ -215,6 +241,7 @@ async function dailyRefresh() {
   await noticeAnnouncements(ids);
   await chrome.action.setBadgeBackgroundColor({ color: '#1A1A1A' });
   await chrome.action.setBadgeText({ text: flagged.length ? String(flagged.length) : '' });
+  if (!traded) return; // 臨時休市，或試了三次都沒有當天的行情：不拿前一天的再通知一次
   const { notify } = await getSettings();
   // 自訂價位提醒：不管通知設定都發，因為是你自己設的
   if (alerted.length) {
@@ -268,7 +295,7 @@ async function dailyRefresh() {
       type: 'basic',
       iconUrl: 'icons/icon128.png',
       priority: urgent ? 2 : 0,
-      title: '收盤：今天要看的三件事',
+      title: today === job.date ? '收盤：今天要看的三件事' : `${mdOf(job.date)} 收盤：要看的三件事`, // 隔天才補跑的要寫清楚是哪一天
       message: brief.top.map((x, i) => `${i + 1}. ${x.text}`).join('\n').slice(0, 400),
     });
   }
@@ -293,20 +320,22 @@ async function noticeWarn(ids, holds) {
 }
 
 // 晚上融資融券公布後：補抓融資、每日主力買賣超與 1、5 日分點，算籌碼訊號，記進成績單，有新訊號就通知
-async function marginRefresh() {
+async function marginRefresh(job) {
   const ids = await getWatchlist();
   const holds = new Set((await getHoldings().catch(() => [])).map((h) => h.id));
   const detail = await readDetail().catch(() => null);
   const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   // 晚上公布的融資融券、借券補進存檔
   try { const mk = await readMarket(); await ensureArchive(mk.dates, { budgetMs: 2 * 60000 }); } catch (e) { /* 下次再補 */ }
+  const { [`arc:${job.date}`]: arc } = await chrome.storage.local.get(`arc:${job.date}`);
+  if (!job.last && !(arc?.ok?.twM && arc.ok.otcM)) throw new Error('當天的融資融券還沒有');
   const lines = [];
   for (const id of ids) {
     try {
       const raw = await loadStock(id);
       const pd = patchData(raw, detail, id);
       const a = analyze(pd);
-      if (a.empty) continue;
+      if (a.empty || a.last.time < job.date) continue; // 不是今天的資料就不再通知一次
       let brk = null;
       try { brk = await loadBroker(id, { periods: [1, 5], want: a.last.time }); } catch (e) { /* 分點網站連不上 */ }
       const ext = await loadChips(id).catch(() => null);
@@ -322,6 +351,7 @@ async function marginRefresh() {
       if (ev.length) lines.push({ id, hold: holds.has(id), bear: ev.some((x) => x.d < 0), t: ev.slice(0, 2).map((x) => x.t).join('、') });
     } catch (e) { /* 單檔失敗略過 */ }
   }
+  await job.done();
   await noticeAnnouncements(ids);
   await noticeWarn(ids, holds).catch(() => {});
   if (!lines.length) return;
@@ -331,7 +361,7 @@ async function marginRefresh() {
   lines.sort((x, y) => (y.hold && y.bear) - (x.hold && x.bear) || y.bear - x.bear);
   const out = [];
   for (const x of lines.slice(0, 4)) out.push(`${x.hold ? '［持有］' : ''}${await stockName(x.id)}：${x.t}`);
-  chrome.notifications.create('chips-' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', priority: urgent ? 2 : 0, title: '晚間籌碼', message: out.join('\n').slice(0, 400) });
+  chrome.notifications.create('chips-' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', priority: urgent ? 2 : 0, title: `${today === job.date ? '' : `${mdOf(job.date)} `}晚間籌碼`, message: out.join('\n').slice(0, 400) });
 }
 
 // 自選股的新公司公告（重大訊息）：不受通知開關影響，因為是第一手消息
@@ -379,9 +409,10 @@ async function noticeUpdate() {
   await chrome.storage.local.set({ updNotified: u.version });
   chrome.notifications.create('upd-' + u.version, { type: 'basic', iconUrl: 'icons/icon128.png', title: `台股收盤速覽有新版 ${u.version}`, message: `${u.notes.slice(0, 3).join('、')}\n點這裡打開，按「現在更新」就好` });
 }
-async function weeklyNotice() {
+async function weeklyNotice(job) {
   await loadShareholding({ force: true }).catch(() => {});
   await savePredictions().catch(() => {});
+  await job.done();
   const { notify } = await getSettings();
   if (!notify) return;
   chrome.notifications.create('weekly-' + Date.now(), {

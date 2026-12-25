@@ -53,6 +53,12 @@ test('要查的日期：平常只查一次，中斷後補回來，最近幾天�
   for (let i = 1; i < w.length; i++) assert.equal(w[i][0], w[i - 1][1]);
   assert.ok(windows('', '2026-12-23').length <= 6);
 });
+test('掃描：回的是網頁不是新聞清單，停下來，不記成那幾天沒有新聞', async () => {
+  const T = Date.parse('2026-12-22T08:00:00Z'); let n = 0;
+  const r = await scanEvents({ now: T, gap: 0, fetchFn: async () => { n++; return { ok: true, status: 200, text: async () => '<!doctype html><html>請確認你不是機器人</html>' }; } });
+  assert.equal(n, 1); assert.equal(r.failed, EVENTS.length); assert.deepEqual(store.evDays || {}, {});
+  for (const k of ['evScan', 'evLog', 'evDays']) delete store[k];
+});
 test('掃描：抓到大事記一次；被限速就停，下次從沒查到的開始', async () => {
   const T = Date.parse('2026-12-22T08:00:00Z'), urls = [];
   const ok = (body) => ({ ok: true, status: 200, text: async () => body });

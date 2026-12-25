@@ -18,7 +18,7 @@ await test('交易所回的是前一個交易日的報價時，不拿來發提�
   assert.deepEqual(Object.keys(todayQuotes(q, tw(2026, 12, 7, 10, 54))), Object.keys(q));
   const off = todayQuotes(q, tw(2026, 12, 8, 9, 5));
   assert.equal(Object.keys(off).length, 0);
-  const id = ids.find((k) => q[k].price), rows = (qs, now) => liveBoard([id], { [id]: { name: id } }, qs, { now, alerts: { [id]: { above: 0.01 } } });
+  const id = ids.find((k) => q[k].price), rows = (qs, now) => liveBoard([id], { [id]: { name: id } }, qs, { now, holdings: [{ id, stop: 1e9 }] });
   assert.equal(freshEvents(rows(q, tw(2026, 12, 8, 9, 5)), {}, '2026-12-08').fresh.length > 0, true); // 沒過濾就會誤報
   assert.equal(freshEvents(rows(off, tw(2026, 12, 8, 9, 5)), {}, '2026-12-08').fresh.length, 0);
 });

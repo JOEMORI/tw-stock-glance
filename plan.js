@@ -80,7 +80,7 @@ function drawSpark(cv, vals) {
 function resolveQuery(q) {
   q = q.trim();
   if (!q) return null;
-  const code = q.match(/^\d{4,6}[A-Z]?/);
+  const code = q.toUpperCase().match(/^\d{4,6}[A-Z]?/); // 00981a 也要找得到
   if (code) return code[0];
   const ents = Object.entries(S.info);
   const exact = ents.find(([, v]) => v.name === q);

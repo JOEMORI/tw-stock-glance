@@ -1,6 +1,6 @@
 // 週報：下週大盤與自選股轉折。node tests/weekahead.test.mjs
 import assert from 'node:assert';
-import { trendSignal, hitRate, leanOf, weekAhead, checkWeek, tally, settleDates, weekChanges, foreignSignal } from '../lib/weekahead.js';
+import { trendSignal, hitRate, leanOf, weekAhead, checkWeek, tally, settleDates, weekChanges, foreignSignal, weekClose } from '../lib/weekahead.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -72,5 +72,22 @@ await test('自選股轉折：跌破週線支撐、外資由賣轉買、這週�
   assert.deepEqual(weekChanges(b.slice(0, 50), 45, {}), []);
 });
 
+await test('台指期結算日碰到休市，順延到下一個交易日', () => {
+  assert.deepEqual(settleDates('2027-09-13', '2027-09-17', (d) => d === '2027-09-15'), ['2027-09-16'], '2027 年中秋節剛好是第三個星期三');
+});
+await test('對答案用下一週真正的收盤；漏開一週、整週休市都不會對錯週', () => {
+  const bars = [['2026-12-11', 1], ['2026-12-14', 2], ['2026-12-18', 3], ['2026-12-21', 4], ['2026-12-24', 5]].map(([time, close]) => ({ time, close }));
+  assert.equal(weekClose(bars, '2026-12-11'), 3);
+  assert.equal(weekClose(bars, '2026-12-18'), 5, '週五休市，看週四');
+  assert.equal(weekClose(bars, '2026-12-24'), null);
+});
+await test('族群本週漲跌：連假少一天時不會算到上週', async () => {
+  const { rankSpan } = await import('../lib/sectors.js');
+  const dates = ['2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'], day = (r) => ({ 1: [100, 1, r], 2: [100, 1, r] });
+  const m = { dates, prices: [0, 0.09, 0.01, 0, 0, 0].map(day) };
+  const [x] = rankSpan(m, [{ name: 'a', ids: ['1', '2'] }, { name: '只有一檔', ids: ['1'] }], 1, 5);
+  assert.ok(Math.abs(x.r - 1) < 1e-9);
+  assert.deepEqual(rankSpan(m, [{ name: 'a', ids: ['1', '2'] }], -1, 5), []);
+});
 console.log(`\n${passed} 通過，${failed} 失敗`);
 process.exit(failed ? 1 : 0);

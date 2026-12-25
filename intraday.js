@@ -22,7 +22,7 @@ const link = (id, name) => `<a href="dashboard.html#${esc(id)}" class="stock-lin
 async function loadTurnRef() {
   const today = twClock().date;
   const { ivTurnRef } = await chrome.storage.local.get('ivTurnRef');
-  if (ivTurnRef?.date === today) return ivTurnRef.ref;
+  if (ivTurnRef?.date === today && ivTurnRef.ref) return ivTurnRef.ref;
   const ym = today.replaceAll('-', '').slice(0, 6);
   let rows = parseFmtqik(await twseJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${ym}01&response=json`));
   if (rows.filter((r) => r.date < today).length < 5) {
@@ -31,7 +31,7 @@ async function loadTurnRef() {
     rows = [...parseFmtqik(await twseJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=${pm}01&response=json`)), ...rows];
   }
   const ref = turnoverRef(rows, today);
-  chrome.storage.local.set({ ivTurnRef: { date: today, ref } }).catch(() => {});
+  if (ref) chrome.storage.local.set({ ivTurnRef: { date: today, ref } }).catch(() => {}); // 沒抓到就不存，不然今天都不會再抓
   return ref;
 }
 function turnLine(S, k) {
@@ -65,12 +65,13 @@ function renderThemes() {
 }
 
 function renderIndex(S) {
+  const ix = (v) => (v ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–');
   const one = (k, label) => {
     const x = S.q[k];
     if (!x?.price || !x.prev) return '';
     const ch = x.price - x.prev, pct = (ch / x.prev) * 100, pts = curveOf(S, k);
     const curve = pts.length >= 2 ? sparkSVG(pts, { prev: x.prev, w: 600, h: 90 }) : `<p class="muted small idx-wait">曲線載入中</p>`;
-    return `<div class="idx-i"><div class="idx-top"><span class="idx-l">${label}</span><b>${x.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><span class="${tone(ch)}">${ch > 0 ? '+' : ch < 0 ? '−' : ''}${Math.abs(ch).toFixed(2)}　${sPct(pct, 2)}</span></div><div class="idx-curve">${curve}</div><div class="idx-axis muted small num"><span>09:00</span><span>平盤 ${x.prev.toLocaleString('en-US', { maximumFractionDigits: 2 })}・高 ${x.high?.toFixed(2) ?? '–'}・低 ${x.low?.toFixed(2) ?? '–'}</span><span>13:30</span></div>${turnLine(S, k)}</div>`;
+    return `<div class="idx-i"><div class="idx-top"><span class="idx-l">${label}</span><b>${ix(x.price)}</b><span class="${tone(ch)}">${ch > 0 ? '+' : ch < 0 ? '−' : ''}${Math.abs(ch).toFixed(2)}　${sPct(pct, 2)}</span></div><div class="idx-curve">${curve}</div><div class="idx-axis muted small num"><span>09:00</span><span>平盤 ${ix(x.prev)}・高 ${ix(x.high)}・低 ${ix(x.low)}</span><span>13:30</span></div>${turnLine(S, k)}</div>`;
   };
   const f = S.fut?.price ? `<p class="idx-fut num">台指期${S.fut.night ? '夜盤' : ''} <b>${S.fut.price.toLocaleString('en-US')}</b> <span class="${tone(S.fut.pct)}">${sPct(S.fut.pct, 2)}</span>　<span class="muted">${esc(S.fut.time || '')}</span></p>` : '';
   $('idx').innerHTML = one('t00', '加權指數') + one('o00', '櫃買指數');

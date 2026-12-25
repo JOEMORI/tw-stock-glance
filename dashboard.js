@@ -26,7 +26,7 @@ import { THEMES, sectorTable, rankBy, peerSet, peerRows, marketSeries } from './
 import { collectConferences } from './lib/conferences.js';
 import { loadCalendar, addCustomEvent, removeCustomEvent } from './lib/calendar.js';
 import { loadShareholding, holdingSeries } from './lib/tdcc.js';
-import { googleNews } from './lib/gnews.js';
+import { googleNews, hasCode } from './lib/gnews.js';
 import { initHolidays, closedName } from './lib/holidays.js';
 import { marketNotice, pipelineNotice, ACTIONS_URL } from './lib/freshness.js';
 import { loadUsEarnings } from './lib/macro.js';
@@ -521,7 +521,7 @@ async function loadMarketStrip(force = false) {
     renderMarketStrip();
   }
 }
-// 匯率（台銀即期買入）與原物料；黃金用國際金價，白銀、銅、原油用美國 ETF 代表
+// 匯率與原物料（都來自 Yahoo 財經）；黃金用國際金價，白銀、銅、原油用美國 ETF 代表
 const COMMOD = [
   { key: 'jpy', label: '日圓／台幣', dg: 4, e: { kind: 'fx', id: 'JPY', name: '日圓／台幣', q: '日圓 匯率' } },
   { key: 'eur', label: '歐元／台幣', dg: 3, e: { kind: 'fx', id: 'EUR', name: '歐元／台幣', q: '歐元 匯率' } },
@@ -814,7 +814,7 @@ function renderChart(a) {
   if (fc?.base) {
     const fut = [];
     const t = new Date(c.at(-1).time + 'T00:00:00Z');
-    while (fut.length < fc.base.H) { t.setUTCDate(t.getUTCDate() + 1); if (t.getUTCDay() % 6) fut.push(t.toISOString().slice(0, 10)); }
+    while (fut.length < fc.base.H) { t.setUTCDate(t.getUTCDate() + 1); const d = t.toISOString().slice(0, 10); if (t.getUTCDay() % 6 && !closedName(d)) fut.push(d); }
     const c0 = c.at(-1).close;
     const mk = (pick, opt) => {
       const s = chart.addSeries(LC.LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat, ...opt });
@@ -912,7 +912,7 @@ $('entSeg').addEventListener('click', (e) => {
 async function openEntity(e) {
   state.ent = { e, rows: null };
   state.entRange = state.entRange || '1y';
-  const kindText = e.kind === 'us' ? '美國 ETF／股票' : e.kind === 'fx' ? '匯率（台銀即期買入）' : e.kind === 'gold' ? '走勢圖以黃金 ETF（GLD）代表' : '指數';
+  const kindText = e.kind === 'us' ? '美國 ETF／股票' : e.kind === 'fx' ? '匯率' : e.kind === 'gold' ? '走勢圖以黃金 ETF（GLD）代表' : '指數';
   $('entName').innerHTML = `${esc(e.name || e.id)} <span class="muted small">${esc(e.id)} · ${kindText}</span>`;
   $('entQuote').textContent = '載入中';
   $('entStats').innerHTML = '';
@@ -1489,7 +1489,7 @@ function mergeNews(items) {
     key.g = bigrams(key.n);
     if (key.n.length < 6) continue;
     const tags = new Set(n.ids || []);
-    for (const [id, nm] of names) if (n.title.includes(nm) || n.title.includes(id)) tags.add(id);
+    for (const [id, nm] of names) if (n.title.includes(nm) || hasCode(n.title, id)) tags.add(id);
     const dup = out.find((o) => similar(o.key, key));
     if (dup) { dup.more++; for (const t of tags) dup.tags.add(t); if (n.source && !dup.srcs.includes(n.source)) dup.srcs.push(n.source); continue; }
     out.push({ ...n, key, tags, more: 0, srcs: [n.source].filter(Boolean) });
@@ -1502,7 +1502,7 @@ const ownQuery = (id) => `"${nameOf(id).replace(/-KY$/, '')}" (${id} OR 股價 O
 const NEWS_OFF = /港股|香港|\(H\)|樓盤|呎價|房兩房|優惠|門票|必食|診所|飯店|酒店/;
 function aboutStock(n, id) {
   const nm = nameOf(id).replace(/-KY$/, '');
-  return (n.title.includes(nm) || n.title.includes(id)) && !NEWS_OFF.test(n.title);
+  return (n.title.includes(nm) || hasCode(n.title, id)) && !NEWS_OFF.test(n.title);
 }
 function newsItems(id) {
   return [...(state.data[id]?.news || []), ...(state.gn[id] || [])].filter((n) => aboutStock(n, id)).map((n) => ({ ...n, ids: [id] }));
@@ -1648,7 +1648,8 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 // ---------- 持股 ----------
 function toLocal(iso) {
   // Google 新聞時間轉成台灣時間字串 YYYY-MM-DD HH:MM
-  return new Date(new Date(iso).getTime() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '';
 }
 
 // ---------- 關聯行事曆 ----------
@@ -1940,9 +1941,10 @@ function relOf(id) {
   return state.relC[k];
 }
 const usefulEvents = (id) => { const a = state.an[id]; const rel = relOf(id); return a && !a.empty ? a.events.filter((e) => !weakSignal(rel, e)) : []; };
-function mktPct() {
-  const t = state.mkt?.taiex;
-  return t && t.length > 1 ? (t.at(-1)[1] / t.at(-2)[1] - 1) * 100 : null;
+// 加權指數某一天的漲跌（%）。要指定日期：指數 14:30 就更新，個股可能還停在前一天，混在一起會誤判強弱
+function mktPct(date) {
+  const t = state.mkt?.taiex || [], i = t.findLastIndex((x) => x[0] === date);
+  return i > 0 ? (t[i][1] / t[i - 1][1] - 1) * 100 : null;
 }
 // 注意程度：本股有效的看空訊號、明顯偏離大盤、貼近支撐、近期事件與公告
 function attention(id) {
@@ -1957,7 +1959,7 @@ function attention(id) {
     else if (e.d > 0 && SIGNAL_DIR[e.key]) { sc += 1.5; why.push(e.t); }
     else if (e.key === 'volume' || e.key === 'inst') { sc += 0.5; }
   }
-  const m = mktPct();
+  const m = mktPct(a.last.time);
   if (m != null) {
     const gap = a.pct - m;
     if (Math.abs(gap) >= 3) { sc += 2; why.push(`${gap < 0 ? '弱' : '強'}於大盤 ${Math.abs(gap).toFixed(1)} 個百分點`); }
@@ -2248,8 +2250,8 @@ function renderEntryBt(id) {
 // 今天的指標：技術訊號與籌碼（itemsFromAnalysis）加上只有畫面上算得到的：強弱於大盤、關聯美股、題材排名、千張大戶
 function journalExtra(id, a) {
   const out = {};
-  const m = mktPct();
-  if (m != null && state.mkt.taiex.at(-1)[0] === a.last.time) {
+  const m = mktPct(a.last.time);
+  if (m != null) {
     if (a.pct - m >= 2) out.rsUp = 1;
     else if (a.pct - m <= -2) out.rsDn = -1;
   }
@@ -2289,8 +2291,8 @@ function journalToday() {
   jrTimer = setTimeout(async () => {
     const latest = state.market?.dates?.at(-1) || state.detail?.date;
     if (!latest) return;
-    const m = mktPct();
-    const regime = m == null || state.mkt.taiex.at(-1)[0] !== latest ? null : m >= 0 ? 'u' : 'd';
+    const m = mktPct(latest);
+    const regime = m == null ? null : m >= 0 ? 'u' : 'd';
     const preds = {};
     for (const id of state.watch) {
       const a = state.an[id];

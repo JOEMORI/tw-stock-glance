@@ -29,6 +29,7 @@ async function rss(q, lang, win = ' when:30d') {
   const r = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q + win)}&${loc}`, { headers: UA });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const xml = await r.text();
+  if (!/<rss[\s>]/.test(xml)) throw new Error('回的不是新聞清單'); // 不能算成 0 則
   const items = [];
   for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const title = (m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '';
