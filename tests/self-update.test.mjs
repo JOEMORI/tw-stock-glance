@@ -45,7 +45,9 @@ test('下載後核對雜湊值、名稱、版本，有一個不對就不更新',
   const z = zip([['manifest.json', manifest('5.1.0')], ['a.js', '1']]), sha256 = createHash('sha256').update(Buffer.from(z)).digest('hex');
   const net = (info, body = z) => async (u) => (u.endsWith('version.json') ? { ok: true, json: async () => info } : { ok: true, arrayBuffer: async () => body });
   assert.equal((await download('5.1.0', { fetchFn: net({ version: '5.1.0', sha256 }) })).version, '5.1.0');
-  await assert.rejects(download('5.1.0', { fetchFn: net({ sha256: 'f'.repeat(64) }) }), /不一致/); await assert.rejects(download('5.2.0', { fetchFn: net({ sha256 }) }), /5\.1\.0/);
+  await assert.rejects(download('5.1.0', { fetchFn: net({ sha256: 'f'.repeat(64) }) }), /不一致/); await assert.rejects(download('5.2.0', { fetchFn: net({ sha256 }) }), /還是 5\.1\.0/);
+  assert.equal((await download('5.0.9', { fetchFn: net({ sha256 }) })).version, '5.1.0', '畫面記的是上一版、網站又出了更新的：裝最新的');
+  await assert.rejects(download('5.1.0', { fetchFn: async () => { throw new TypeError('Failed to fetch'); } }), /看一下網路/); await assert.rejects(download('5.1.0', { fetchFn: async () => ({ ok: false }) }), /下載失敗/);
   await assert.rejects(download('1.0', { fetchFn: net({}, zip([['manifest.json', manifest('1.0', '別的插件')]])) }), /不是這個插件/);
 });
 test('選到的資料夾要是正在執行的那一個', async () => {
