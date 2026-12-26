@@ -1,0 +1,32 @@
+.et-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 0 0 12px; }
+.et-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.et-form .grow { flex: 1 1 220px; max-width: 360px; }
+.et-form input, .et-form select { min-height: 38px; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; width: 100%; }
+.et-form .btn { min-height: 38px; }
+.et-go { border: 0; background: none; padding: 0; text-decoration: underline; text-align: left; }
+.et-go:hover { color: var(--muted); }
+.et-ix { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.et-odd { border: 1px solid var(--warn); color: var(--warn); font-size: 12px; padding: 0 6px; white-space: nowrap; }
+.tbl tr.mine > td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+.et-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 6px 32px; align-items: start; }
+.et-two.wide { grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); }
+.et-line { width: 100%; max-width: 560px; display: block; } .et-line polyline { fill: none; stroke: var(--ma2); stroke-width: 2; } .et-line circle { fill: var(--ma2); } .et-line line { stroke: var(--pill); stroke-dasharray: 3 3; } .et-line rect { fill: transparent; }
+.et-line text { font-size: 13px; fill: var(--ink); } .et-line .ax { fill: var(--muted); font-size: 12px; }
+.et-bar { display: inline-block; width: 110px; height: 9px; background: var(--line-soft); vertical-align: middle; } .et-bar i { display: block; height: 100%; background: var(--ma2); border-radius: 0 3px 3px 0; }
+.et-ind { display: grid; grid-template-columns: minmax(0, 1fr) 110px 56px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; } .et-ind b { text-align: right; }
+.et-ov { display: flex; gap: 20px; align-items: center; margin: 4px 0 14px; } .et-ov > b { font-size: 46px; line-height: 1; } .et-ov p { margin: 4px 0 0; }
+.et-parts { list-style: none; margin: 0 0 12px; padding: 0; } .et-parts li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); max-width: 620px; } .et-parts li > span { flex: 1; } .et-parts input { width: 130px; min-height: 34px; padding: 0 8px; border: 1px solid var(--pill); background: var(--card); font: inherit; text-align: right; }
+.et-warn { border-left: 3px solid var(--warn); padding: 6px 12px; }
+.et-ten > td { border-bottom: 2px solid var(--ink); }
+.et-day { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-top: 1px solid var(--line-soft); } .et-day > b { font-size: 17px; } .et-day small { margin-left: 6px; font-weight: 400; color: var(--muted); font-size: 12px; }
+.et-day ul { list-style: none; margin: 0; padding: 0; } .et-day li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; max-width: 640px; }
+[data-p] .cl-tiles { margin-bottom: 8px; }
+@media (max-width: 860px) { .et-two.wide { grid-template-columns: 1fr; } }
+.et-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px 32px; }
+.et-parts .del { border: 1px solid var(--line); background: var(--card); min-width: 30px; min-height: 30px; }
+.rc-up { list-style: none; margin: 0; padding: 0; } .rc-up li { padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.rc-y h4 { margin: 14px 0 4px; font-size: 16px; }
+.rc-m { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; max-width: 760px; align-items: end; } .rc-m > div { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; } .rc-m i { display: block; width: 24px; max-width: 80%; background: var(--ma2); border-radius: 3px 3px 0 0; } .rc-m span { color: var(--muted); border-top: 1px solid var(--pill); width: 100%; text-align: center; padding-top: 3px; white-space: nowrap; }
+.dc-t { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; font-size: 13px; color: var(--muted); max-width: 900px; } .dc-t textarea { border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; padding: 8px 10px; }
+.dc-form details summary { cursor: pointer; margin: 4px 0 10px; }
+.dc { border-top: 1px solid var(--line); padding: 12px 0; } .dc h4 { margin: 0; font-size: 16px; } .dc p { margin: 5px 0; white-space: pre-line; } .dc-r { border-left: 3px solid var(--ink); padding-left: 10px; }

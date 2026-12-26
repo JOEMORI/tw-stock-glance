@@ -1,5 +1,7 @@
 import { initScale, uiScale } from './lib/ui.js';
+import { initShell } from './lib/shell.js';
 initScale();
+initShell();
 import { getWatchlist, setWatchlist, getSettings, setSettings, getObserve, setObserve, getKeywords } from './lib/storage.js';
 import { buildIntel } from './lib/intel.js';
 import { loadStock, getCachedStock, getStockInfo, loadEntity, loadEntityLong, pruneCaches, loadFinancials, loadChips } from './lib/api.js';
@@ -59,6 +61,11 @@ import { chartsOf } from './lib/flow-map.js';
 import { tagText } from './lib/flow-ui.js';
 import { shortName } from './lib/group-net.js';
 import { loadCoAnns } from './lib/co-anns.js';
+import { loadHistory } from './lib/ann-history.js';
+import { build as buildTimeline, timelineHTML } from './lib/timeline.js';
+import { loadRemote } from './lib/remote.js';
+import { dataStatus, statusHTML } from './lib/data-status.js';
+import { LEVELS } from './lib/tdcc.js';
 import { coNums } from './lib/co-nums.js';
 import { countIds, mapOf, placesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
@@ -166,6 +173,7 @@ function setTab(t) {
   state.tab = t;
   for (const sec of document.querySelectorAll('#main > section[data-tab]')) sec.classList.toggle('tab-off', sec.dataset.tab !== t);
   for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+  if (t === 'news') { renderAnns(); loadTimeline(state.cur); }
   if (t === 'fund') renderQuality(); // 財報三表只在打開這頁時查
   if (t === 'rel') renderRel(); // 只在打開這頁時算
   if (t === 'chart') window.dispatchEvent(new Event('resize')); // K 線圖藏起來時寬度是 0，切回來重排
@@ -203,11 +211,11 @@ function resolveStock(text) {
   const ids = Object.keys(state.info);
   const exact = ids.filter((id) => state.info[id]?.name === t);
   if (exact.length) return exact[0];
-  const part = ids.filter((id) => (state.info[id]?.name || '').includes(t) && /^\d{4}$/.test(id));
+  const part = ids.filter((id) => (state.info[id]?.name || '').includes(t) && /^\d{4,6}[A-Z]?$/.test(id));
   return part.length === 1 ? part[0] : null;
 }
 function fillStockList() {
-  const ids = Object.keys(state.info).filter((id) => /^\d{4}[A-Z]?$/.test(id));
+  const ids = Object.keys(state.info).filter((id) => /^\d{4,6}[A-Z]?$/.test(id));
   $('stockList').innerHTML = ids.map((id) => `<option value="${id} ${esc(state.info[id].name)}"></option>`).join('');
 }
 $('findForm').addEventListener('submit', (e) => {
@@ -1465,11 +1473,36 @@ function revReactionText(id) {
   return `。過去 ${r.all.n} 次營收公布前後，股價平均 ${sPct(r.all.avg * 100, 1)}、上漲 ${r.all.ups} 次` + [g(r.accel, '；年增加速時'), g(r.slow, '，放緩時')].join('');
 }
 
+// 事件時間軸（lib/timeline.js）：逐日收到的公告、觀測站補的一兩年主旨、行事曆、營收公布、自己的筆記
 function renderAnns() {
-  const list = (state.anns || {})[state.cur] || [];
-  $('anns').innerHTML = list.length
-    ? list.slice(0, 12).map((x) => `<li><details><summary><span class="muted small num">${md(x.d)} ${x.t}</span> ${esc(x.s)}</summary><p class="small">${esc(x.b).replace(/\r?\n/g, '<br>')}</p></details></li>`).join('')
-    : '<li class="empty">近 45 天沒有收到公告（插件安裝後才開始累積，開放資料只保留最近一兩天）</li>';
+  const id = state.cur, h = state.annh?.[id], ui = (state.tl ||= { type: '', n: 20 }); if (!id) return;
+  const rev = (state.an[id]?.revenue || []).slice(-14).map((r) => { const y = Math.floor(r.key / 100), m = r.key % 100, d = `${m === 12 ? y + 1 : y}-${String((m % 12) + 1).padStart(2, '0')}-10`; return { d: d > twToday() ? twToday() : d, s: `${y} 年 ${m} 月營收 ${fmtInt(r.revenue / 1e8)} 億元${r.yoy == null ? '' : `，比去年同月 ${sPct(r.yoy, 1)}`}` }; });
+  const list = buildTimeline({ anns: (state.anns || {})[id] || [], hist: h?.list || [], cal: (state.cal[id] || []).filter((c) => c.who?.id === id && c.who.self !== false), revenue: rev, notes: (state.theses || []).filter((n) => n.id === id), today: twToday() });
+  $('tlNote').textContent = h?.list?.length ? `公告回補到 ${h.list.at(-1).d.slice(0, 7).replace('-', ' 年 ')} 月` : h === undefined ? '' : h?.held ? '觀測站暫時不讓查，六小時後再補歷史公告' : '';
+  $('anns').innerHTML = timelineHTML(list, { esc, md, type: ui.type, q: $('tlQ').value, n: ui.n, today: twToday() });
+  const web = state.ins?.web?.[id], y = +twToday().slice(0, 4) - 1911, L = (u, s) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${s}</a>`;
+  $('tlDocs').innerHTML = /^[1-9]\d{3}$/.test(id) ? `官方文件：${[L(`https://doc.twse.com.tw/server-java/t57sb01?step=1&colorchg=1&co_id=${id}&year=${y}&seamon=&mtype=A`, `${y} 年財報與附註`), L(`https://doc.twse.com.tw/server-java/t57sb01?step=1&colorchg=1&co_id=${id}&year=${y - 1}&seamon=&mtype=F`, '年報與股東會'), L('https://mopsov.twse.com.tw/mops/web/t100sb07_1', '法說會簡報（到觀測站輸入代號）'), web ? L(web, '公司網站') : ''].filter(Boolean).join('、')}` : '';
+}
+const twToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+async function loadTimeline(id) { // 打開「新聞公告」才查，一檔最多兩次
+  if (state.annh?.[id] !== undefined || !/^[1-9]\d{3}$/.test(id)) return; (state.annh ||= {})[id] = null; $('tlNote').textContent = '補歷史公告中';
+  const h = await loadHistory(id).catch(() => null); state.annh[id] = h || { list: [], held: true }; if (state.cur === id) renderAnns();
+}
+async function saveNotes(fn) { const { theses = [] } = await chrome.storage.local.get('theses'); state.theses = fn(theses); await chrome.storage.local.set({ theses: state.theses }); renderAnns(); }
+$('tlQ').addEventListener('input', () => { (state.tl ||= { type: '' }).n = 20; renderAnns(); });
+$('tlForm').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.elements, text = f.text.value.trim(); if (!text) return; saveNotes((l) => [{ key: crypto.randomUUID(), id: state.cur, date: twToday(), due: f.due.value, rule: 'manual', text }, ...l]); e.target.reset(); $('tlAdd').open = false; });
+$('anns').addEventListener('click', (e) => {
+  const ty = e.target.closest('[data-ty]'); if (ty) { state.tl = { type: ty.dataset.ty, n: 20 }; renderAnns(); return; }
+  if (e.target.closest('[data-tlmore]')) { state.tl.n += 40; renderAnns(); return; }
+  const d = e.target.closest('[data-ndel]'); if (d) { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = '確定刪除？'; return; } saveNotes((l) => l.filter((x) => x.key !== d.dataset.ndel)); return; }
+  const o = e.target.closest('[data-done]'); if (o) { const f = document.createElement('form'); f.className = 'tl-done'; f.innerHTML = '<label class="sr" for="tlDone">檢討</label><input id="tlDone" required maxlength="1000" placeholder="結果怎樣，當初想的對不對"><button class="btn" type="submit">存起來</button>'; o.replaceWith(f); f.elements[0].focus(); f.addEventListener('submit', (ev) => { ev.preventDefault(); const t = f.elements[0].value.trim(); if (t) saveNotes((l) => l.map((x) => (x.key === o.dataset.done ? { ...x, done: `${twToday()} ${t}` } : x))); }); }
+});
+$('dataStatus').addEventListener('toggle', async (e) => { if (e.target.open) e.target.querySelector('div').innerHTML = await dataStatus().then(statusHTML).catch((x) => `讀取失敗：${esc(x.message)}`); });
+chrome.storage.local.get('theses').then(({ theses = [] }) => { state.theses = theses; });
+// 董監與大股東持股、質押（每月）
+function insiderHTML(id) {
+  const x = state.ins?.d?.[id], p = state.ins?.prev?.d?.[id]; if (!x) return ''; const [h, pl, r] = x, ym = state.ins.ym.replace('-', ' 年 ') + ' 月', ch = p ? h - p[0] : null, cp = p ? pl - p[1] : null, say = (v, a, b) => (v == null || Math.abs(v) < 1 ? '' : `，比 ${+state.ins.prev.ym.slice(5)} 月${v > 0 ? a : b} ${fmtInt(Math.abs(v))} 張`);
+  return `<h4 class="tr-sub">董監事與大股東 <small class="muted">${ym}底申報</small></h4><div class="kv"><span>合計持股</span><span class="num"><b>${fmtInt(h)} 張</b>${say(ch, '增加', '減少')}</span></div><div class="kv"><span>其中拿去質押</span><span class="num"><b class="${r >= 30 ? 'warn-t' : ''}">${r}%</b>（${fmtInt(pl)} 張）${say(cp, '增加', '減少')}</span></div><span class="muted small">${r >= 50 ? '超過一半的持股拿去借錢，股價大跌時可能被追繳，賣壓要小心。' : r >= 30 ? '質押偏高，股價大跌時留意追繳。' : '質押不高。'}</span>`;
 }
 
 // ---------- 新聞：去重、標出相關自選股 ----------
@@ -1512,7 +1545,7 @@ function newsItems(id) {
   return [...(state.data[id]?.news || []), ...(state.gn[id] || [])].filter((n) => aboutStock(n, id)).map((n) => ({ ...n, ids: [id] }));
 }
 function renderNews() {
-  renderAnns();
+  renderAnns(); if (state.tab === 'news') loadTimeline(state.cur);
   renderEvBox();
   if (state.newsMode === 'rel') return renderRelNews();
   const all = state.newsMode === 'all';
@@ -2101,7 +2134,7 @@ function entryOf(id) {
   const hasChips = c && (c.inst || c.margin || c.broker);
   const events = (state.cal[id] || []).filter((e) => e.who?.self && daysTo(e.date) >= 0 && daysTo(e.date) <= 14);
   try {
-    return entryCheck(a.daily, {
+    return entryCheck(a.daily, { id,
       levels: a.levels,
       rs: state.pulse?.rs?.[id]?.rs ?? null,
       regime: state.pulse?.regime || null,
@@ -2112,7 +2145,7 @@ function entryOf(id) {
   } catch (e) { return null; }
 }
 function entryBt(id) {
-  const a = state.an[id], costs = planCosts(planSet());
+  const a = state.an[id], costs = planCosts({...planSet(), product:id});
   state.ebt ||= {};
   const k = [a.last.time, a.daily.length, costs.discount, costs.minFee].join('|');
   if (state.ebt[id]?.k !== k) {
@@ -2125,14 +2158,14 @@ function entryBt(id) {
 const ST = { ok: ['✓', 'ok'], warn: ['△', 'warn'], bad: ['✗', 'bad'], na: ['–', 'na'] };
 
 // 買點、停損、目標：整頁只有這一組，價位表、計畫、時光機都用它。預設是體檢算的；自己調整只在這次打開、這一檔有效
-const planSet = () => ({ ...PLAN_SETTINGS, ...(state.ps || {}) });
+const planSet = () => ({ ...PLAN_SETTINGS, ...(state.ps || {}), product: state.cur });
 function planOf(id) {
   const a = state.an[id];
   if (!a || a.empty) return null;
-  const bars = a.daily, check = priceCheck(bars, { lv: a.levels });
+  const bars = a.daily, check = priceCheck(bars, { id, lv: a.levels });
   if (!check) return null; // 日 K 不到 70 天
   const f = { ...PLAN_FORM, ...(state.adj?.[id] || {}) }, tags = findSetups(bars.map((b) => b.close)).tags;
-  const spec = formSpec(f, { check, setups: tags });
+  const spec = { ...formSpec(f, { check, setups: tags }), product: id };
   return { id, f, mine: !isDefault(f), bars, tags, check, spec, plan: makePlan(bars, spec) };
 }
 // 全市場每檔近 60 日的波動，跌幅估計和勝算卡共用；要等全市場行情
@@ -2189,8 +2222,9 @@ function renderEntry() {
 
 // 價位表：目標、壓力、月線、收盤、買點、支撐、停損、20 天低點，由高到低一張表
 function renderLadder(a, t, risk) {
+  const id = state.cur;
   const c = a.last.close, dg = priceDigits(c);
-  const rows = priceRows({ close: c, lv: a.levels || {}, ma: sma(a.daily, 20).at(-1)?.value, check: t.check, plan: t.plan, risk });
+  const rows = priceRows({ product: id, close: c, lv: a.levels || {}, ma: sma(a.daily, 20).at(-1)?.value, check: t.check, plan: t.plan, risk });
   const lb = breakouts(a.daily, PERIODS.d.look).at(-1);
   const en = fcOf(state.cur)?.ensemble;
   const notes = [
@@ -2198,7 +2232,7 @@ function renderLadder(a, t, risk) {
     en?.pUp != null && state.pev?.ensemble?.ok ? `通過驗證的綜合預測：5 日後上漲機率 <b>${Math.round(en.pUp * 100)}%</b>。` : '', // 沒通過驗證的只放在「訊號準不準」
   ].filter(Boolean).join('');
   $('ladder').innerHTML = `<h4 class="entry-h">價位，由高到低 <small class="muted">由支撐壓力與過去波動算出，不是預測</small></h4>
-    ${priceTableHTML(rows, c)}
+    ${priceTableHTML(rows, c, id)}
     ${notes ? `<p class="small lad-bk">${notes}</p>` : ''}${risk ? `<p class="muted small lad-bk">20 天低點只估會跌多深，不預測漲跌；想分批買，可以拿這兩個價位當參考。${RISK_EV}</p>` : ''}`;
 }
 
@@ -2788,6 +2822,11 @@ function renderValuation(a) {
 }
 
 // ---------- 大戶持股 ----------
+// 集保九個級距：最新一週各占多少，和有紀錄的最早一週比
+function levelsHTML(s) {
+  const l = s.at(-1), o = s.slice(0, -1).find((x) => x.g); if (!l.g) return ''; const max = Math.max(...l.g, 1);
+  return `<details class="cy-more"><summary>看每一級的持股</summary><table class="tbl num sh-lv"><thead><tr><th class="l">持有張數</th><th>占比</th><th class="l"></th><th>${o ? `比 ${md(o.date)}` : '變化'}</th></tr></thead><tbody>${LEVELS.map(([n], i) => `<tr><td class="l">${n}</td><td>${l.g[i].toFixed(2)}%</td><td class="l"><span class="et-bar"><i style="width:${(l.g[i] / max) * 100}%"></i></span></td><td class="${o ? tone(l.g[i] - o.g[i]) : ''}">${o ? sPct(l.g[i] - o.g[i], 2).replace('%', '') : '下週起'}</td></tr>`).reverse().join('')}</tbody></table>${l.bigN ? `<p class="muted small">千張大戶 ${fmtInt(l.bigN)} 人</p>` : ''}</details>`;
+}
 function renderShareholding() {
   if (!$('shareholding')) return;
   if (!state.sh) {
@@ -2813,7 +2852,9 @@ function renderShareholding() {
     <div class="kv"><span>未滿 50 張</span><span class="num">${l.small.toFixed(2)}% ${ch('small')}</span></div>
     <div class="kv"><span>股東人數</span><span class="num">${fmtInt(l.people)} ${p ? `<span class="${tone(-(l.people - p.people))}">${sInt(l.people - p.people)}</span>` : ''}</span></div>
     ${s.length > 1 ? `<div class="sh-bars" title="千張大戶持股比例">${s.map((x, i) => `<span class="${i === s.length - 1 ? 'last' : ''}" style="height:${(20 + ((x.big - min) / (max - min || 1)) * 80).toFixed(0)}%"></span>`).join('')}</div>` : ''}
-    <span class="muted small">${p ? '數字旁為與上週相比（百分點）。大戶增加、股東人數減少，代表籌碼往大戶集中。' : '集保公開資料只提供最新一週，之後每週自動累積，下週起就能看到變化。'}</span>`;
+    <span class="muted small">${p ? '數字旁為與上週相比（百分點）。大戶增加、股東人數減少，代表籌碼往大戶集中。' : '集保公開資料只提供最新一週，之後每週自動累積，下週起就能看到變化。'}</span>
+    ${levelsHTML(s)}
+    ${insiderHTML(state.cur)}`;
 }
 
 // ---------- 關聯新聞 ----------
@@ -2928,6 +2969,7 @@ async function init() {
     if (err) setStatus(err, true);
   }
   await refreshAll(false);
+  loadRemote('insiders').then((r) => { state.ins = r?.v || null; renderShareholding(); renderAnns(); }).catch(() => {});
   loadShareholding().then((sh) => { state.sh = sh; renderShareholding(); renderOverview(); journalToday(); }).catch((e) => { state.shErr = e.message; renderShareholding(); });
   if (state.cur) ensureChips(state.cur);
   if (state.cur) await loadRelations(state.cur);
@@ -3006,7 +3048,7 @@ async function buildBriefNow() {
   const today = tstDate();
   // 計畫與持股
   try {
-    const res = await evaluateAll({
+    const res = await evaluateAll({ commit: false,
       getData: async (id) => state.data[id] || (await loadStock(id, { lite: !state.watch.includes(id), want: state.detail?.date })),
       patch: (id, d) => patchOne(id, d), analyzeFn: analyze, anns: state.anns || {},
       names: Object.fromEntries(Object.entries(state.info).map(([k, v]) => [k, v.name])), today,
@@ -3175,3 +3217,4 @@ new MutationObserver(() => {
 window.addEventListener('scalechange', () => { const a = state.an[state.cur]; if (a && !a.empty) renderChart(a); if (state.ent?.rows && $('entDlg').open) drawEntity(); });
 
 installStockSuggest();
+

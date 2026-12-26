@@ -44,6 +44,7 @@
             <input id="setToken" type="text" autocomplete="off" spellcheck="false" placeholder="未填也能使用">
           </label>
           <button id="saveSettings" class="btn" type="button">儲存設定</button>
+          <details id="dataStatus"><summary>每種資料更新到哪一天</summary><div></div></details>
           <fieldset class="set-secs"><legend>備份與還原：自選股、設定，以及累積的法人籌碼、預測紀錄與週報</legend>
             <label class="check"><input id="bkHold" type="checkbox"> 連同持股與計畫（含股數、成本）</label>
             <div class="bk-row"><button id="bkOut" class="btn" type="button">下載備份</button><label class="btn bk-in">還原<input id="bkIn" type="file" accept=".json,.gz" class="sr"></label></div>
@@ -55,10 +56,11 @@
   </header>
   <nav class="pages" aria-label="主要頁面">
     <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
-    <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
-    <a href="radar.html#map" data-page="map" title="族群與公司的上下游、誰影響誰"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業關係</b><span>族群與公司的上下游、誰影響誰</span></span></a>
+    <a href="radar.html" data-page="radar" title="大盤、總經、大事、題材、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>大盤、總經、大事、題材、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
+    <a href="radar.html#map" data-page="map" title="上下游、景氣、資金、海外客戶、集團"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業</b><span>上下游、景氣、資金、海外客戶、集團</span></span></a>
+    <a href="etf.html" data-page="etf" title="找 ETF、成分、重疊、配息"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9l7.8 4.5M12 12 4.2 16.5"></path></svg><span class="pg-t"><b>ETF</b><span>找 ETF、成分、重疊、配息</span></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
-    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、計畫、持股</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股、檢討"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・持股</b><span>盤中、計畫、持股、檢討</span></span></a>
   </nav>
 
 
@@ -231,8 +233,10 @@
 
       <section class="card" id="secNews" data-tab="news">
         <div id="evBox"></div>
-        <div class="row-between"><h3>公司公告（重大訊息）</h3><span class="muted small">證交所、櫃買中心公布，近 45 天</span></div>
-        <ul id="anns" class="anns"></ul>
+        <div class="row-between"><h3>事件時間軸</h3><span id="tlNote" class="muted small"></span></div>
+        <div class="tl-tools"><label class="sr" for="tlQ">找關鍵字</label><input id="tlQ" type="search" placeholder="找關鍵字，例如 股利、董事"><details id="tlAdd"><summary class="btn">寫一則筆記</summary><form id="tlForm" autocomplete="off"><label>想記什麼，或下次要核對的數字<textarea name="text" rows="2" maxlength="1000" required></textarea></label><label>哪天回頭看<input name="due" type="date"></label><button class="btn" type="submit">存起來</button></form></details></div>
+        <div id="anns"></div>
+        <p id="tlDocs" class="small"></p>
         <div class="row-between" style="margin-top:18px"><h3>近期新聞</h3><div id="newsSeg" class="seg" role="group" aria-label="新聞範圍"><button type="button" data-v="cur" aria-pressed="true">本股</button><button type="button" data-v="rel" aria-pressed="false">關聯公司</button><button type="button" data-v="all" aria-pressed="false">全部自選股</button></div></div>
         <p id="newsNote" class="muted small"></p>
         <ul id="news" class="news"></ul>

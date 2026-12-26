@@ -1,6 +1,8 @@
 import { initScale } from './lib/ui.js';
+import { initShell } from './lib/shell.js';
 import { fetchWithTimeout } from './lib/net.js';
 initScale();
+initShell();
 // 情報雷達頁：全市場公告篩選、觀察清單、關鍵字、各類消息的事後影響
 import { getWatchlist, getObserve, setObserve, getKeywords, setKeywords, getSettings } from './lib/storage.js';
 import { getStockInfo } from './lib/api.js';
@@ -40,6 +42,15 @@ import { installStockSuggest, rankStocks } from './lib/stock-suggest.js';
 import { loadCoAnns } from './lib/co-anns.js';
 import { coNums } from './lib/co-nums.js';
 import { readPrefix } from './lib/backfill.js';
+import { latestMonth } from './lib/condition.js';
+import { isFinancial, isBuilder } from './lib/quality.js';
+import { groupOps, stateOf, moves, strength, instShare, flowShare, turns, multi, monthBack } from './lib/cycle.js';
+import { heatHTML, turnHTML, cyclePast, flowSVG, flowTable, flowPast, multiHTML } from './lib/cycle-ui.js';
+import { clientHTML, clientOrder } from './lib/client-ui.js';
+import { macroHTML } from './lib/macro-ui.js';
+import { loadRemote } from './lib/remote.js';
+import { loadUsEarnings } from './lib/macro.js';
+import { scanNow, removeScan, scansHTML } from './lib/subscriptions.js';
 import { initPicker } from './lib/pick-ui.js';
 import { EVENTS } from './lib/event-templates.js';
 import { groupIds, measure } from './lib/event-track.js';
@@ -513,16 +524,81 @@ function pickChart(chains) {
   if (state.mapAuto) for (const id of state.watch) { const c = of(id)[0]; if (c) { state.mapFocus = id; return c; } }
   return chartBy('AI 伺服器', chains);
 }
-const MODE = { map: 'mapView', group: 'groupPanel', chain: 'chainPanel' };
+const MODE = { map: 'mapView', cycle: 'cyclePanel', chain: 'chainPanel', client: 'clientPanel', group: 'groupPanel' };
 function renderMapPanel() {
   const mode = (state.mapMode ||= 'map');
-  $('mapMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === mode)));
+  $('mapMode').querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.v === mode)));
   for (const [k, id] of Object.entries(MODE)) $(id).hidden = k !== mode;
   $('chainNote').hidden = mode !== 'chain';
   $('mapNote').hidden = mode !== 'map';
-  if (mode === 'chain') renderChain(); else if (mode === 'group') renderGroups(); else renderMap();
+  ({ chain: () => { renderFlow(); renderChain(); }, group: renderGroups, cycle: renderCycle, client: renderClient, map: renderMap })[mode]();
 }
 $('mapMode').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; state.mapMode = b.dataset.v; if (b.dataset.v !== 'map') history.replaceState(null, '', `#${b.dataset.v}`); renderMapPanel(); });
+// ---------- 景氣、資金輪動、多重訊號：同一份計算，行情或營收更新才重算 ----------
+async function cycleData() {
+  const m = state.healthMkt || state.market; if (!(m?.dates?.length >= 45)) return null;
+  const [rev, fq, arc] = await Promise.all([readPrefix('rev:'), readPrefix('fq:'), readArchive().catch(() => [])]), ym = latestMonth(rev);
+  const days = instDays(arc), key = [m.dates.at(-1), m.dates.length, ym, days.at(-1)?.date, Object.keys(state.info).length].join();
+  if (state.cyc?.key === key) return state.cyc;
+  const mv = moves(m, 20), cut = { dates: m.dates.slice(0, -20), prices: m.prices.slice(0, -20) }, mvOld = cut.dates.length >= 20 ? moves(cut, 20) : null;
+  const cum = (d, mk) => (d.length >= 15 ? ['f', 't'].map((who) => cumulate(d, mk, { who, n: 20 })) : []), cums = cum(days, m), cumsOld = days.length >= 38 ? cum(days.slice(0, -20), m) : [];
+  const odd = (id) => { const c = state.info[id]?.industries?.[0] || ''; return isFinancial(c) || isBuilder(c); }; // 金融、建商的營收年增不能比
+  const ind = {}; for (const [id, x] of Object.entries(state.info)) { const c = x.industries?.[0]; if (/^[1-9]\d{3}$/.test(id) && c && !SKIP_INDUSTRY.test(c)) (ind[c.replace(/工業$|業$/, '')] ||= []).push(id); }
+  state.cyc = { key, odd, m, mv, mvOld, rev, fq, ym, cums, cumsOld, sets: { theme: MAPS.map((x) => ({ name: x.name, ids: countIds(x), map: true })), ind: Object.entries(ind).filter(([, l]) => l.length >= 5).map(([name, ids]) => ({ name, ids })) }, rows: {} };
+  return state.cyc;
+}
+function cycleRows(d, set) {
+  return (d.rows[set] ||= d.sets[set].map((g) => {
+    const ids = g.ids.filter((id) => !d.odd(id)), o = groupOps(ids, d), old = d.ym ? groupOps(ids, { ...d, ym: monthBack(d.ym, 3), q: o.k == null ? null : o.k - 1 }) : null, st = strength(g.ids, d.mv), stOld = d.mvOld && strength(g.ids, d.mvOld), inst = d.cums.length ? instShare(g.ids, d.cums, d.mv) : null, instOld = d.cumsOld.length && d.mvOld ? instShare(g.ids, d.cumsOld, d.mvOld) : null;
+    return { ...g, o, s: stateOf(o), st, inst, turn: turns(o, old, { inst, instOld, st, stOld }) };
+  }));
+}
+async function renderCycle() {
+  const d = await cycleData().catch(() => null), set = (state.cySet ||= 'theme'); if (state.mapMode !== 'cycle') return;
+  $('cySeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === set)));
+  if (!d?.ym) { $('cyBody').innerHTML = $('cyTurn').innerHTML = '<p class="empty">等全市場行情、月營收、季報下載完就會出現，第一次大約要幾分鐘。</p>'; return; }
+  const rows = cycleRows(d, set), q = rows.map((x) => x.o.ql).filter(Boolean).sort().at(-1);
+  $('cyNote').textContent = `營收到 ${d.ym.replace('-', ' 年 ')} 月${q ? `，毛利率到 ${q}` : ''}，行情與法人到 ${md(d.m.dates.at(-1))}`;
+  $('cyTurn').innerHTML = turnHTML(rows); $('cyBody').innerHTML = heatHTML(rows, { open: state.cyOpen, nameOf }); $('cyHow').innerHTML = cyclePast();
+}
+$('cySeg').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { state.cySet = b.dataset.v; state.cyOpen = ''; renderCycle(); } });
+$('cyclePanel').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-map]'); if (m) { mapOpen(m.dataset.map); window.scrollTo({ top: 0 }); return; }
+  if (e.target.closest('.cy-d, a')) return; const r = e.target.closest('[data-g]'); if (!r) return;
+  const jump = !!r.closest('#cyTurn'); state.cyOpen = !jump && state.cyOpen === r.dataset.g ? '' : r.dataset.g;
+  renderCycle().then(() => { const b = [...$('cyBody').querySelectorAll('.cy-r')].find((x) => x.dataset.g === r.dataset.g); if (jump) b?.scrollIntoView({ block: 'center' }); b?.querySelector('button').focus({ preventScroll: true }); });
+});
+async function renderFlow() {
+  const d = await cycleData().catch(() => null); if (state.mapMode !== 'chain') return;
+  const rows = d ? flowShare(d.m, d.sets.theme) : [], my = new Set(d ? d.sets.theme.filter((g) => g.ids.some((id) => state.watch.includes(id))).map((g) => g.name) : []);
+  $('cyFlow').innerHTML = flowSVG(rows, { mine: my }) + (rows.length ? flowTable(rows) : ''); $('cyFlowNote').innerHTML = rows.length ? flowPast() : '';
+}
+$('cyFlow').addEventListener('click', (e) => { const c = e.target.closest('[data-g]'); if (c) { state.cySet = 'theme'; state.cyOpen = c.dataset.g; state.mapMode = 'cycle'; history.replaceState(null, '', '#cycle'); renderMapPanel(); } });
+async function renderClient() {
+  const [w, cal, d, nums] = await Promise.all([loadRemote('world').catch(() => null), loadUsEarnings().catch(() => null), chainCalc().catch(() => null), numsNow().catch(() => null)]); if (state.mapMode !== 'client') return;
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), order = clientOrder(cal, today); state.client ||= order[0].c.k;
+  $('clTabs').innerHTML = order.map(({ c, date }) => `<button type="button" data-v="${c.k}" aria-pressed="${c.k === state.client}">${esc(c.name)}${date && Math.abs(Date.parse(date) - Date.parse(today)) <= 7 * 864e5 ? ' <small>財報週</small>' : ''}</button>`).join('');
+  const r5 = (id) => { const x = d?.calc?.([id])?.members?.[0]; return x?.r5 ?? null; }, o = w?.v?.co;
+  $('clBody').innerHTML = clientHTML(state.client, { co: o?.v, cal, today, nums, r5: fiveDay() || r5, nameOf, mine: new Set(state.watch), stamp: o ? { d: o.v?.[state.client]?.rev?.at(-1)?.[0], at: o.at } : null });
+}
+// 近 5 個交易日漲跌（%）
+function fiveDay() { const m = state.healthMkt || state.market; if (!(m?.prices?.length >= 6)) return null; const D = m.prices.slice(-5); return (id) => { let r = 1; for (const x of D) { const p = x?.[id]; if (!p) return null; r *= 1 + (Number.isFinite(p[2]) ? p[2] : 0); } return (r - 1) * 100; }; }
+$('clTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { state.client = b.dataset.v; history.replaceState(null, '', `#client=${b.dataset.v}`); renderClient(); } });
+async function renderMacro() { const w = await loadRemote('world').catch(() => null); $('macroBody').innerHTML = macroHTML(w?.v); }
+async function renderMulti() {
+  const d = await cycleData().catch(() => null); if (!d?.ym || !d.cums.length) { $('mlBody').innerHTML = '<p class="empty">等全市場行情、營收、季報、法人資料下載完就會出現。</p>'; return; }
+  const rs = rsRanks(d.m), P = d.m.prices.slice(-20), ma = (id) => { let c = 1, s = 1, n = 1; for (let i = P.length - 1; i > 0; i--) { const p = P[i]?.[id]; if (!p) return null; c /= 1 + (Number.isFinite(p[2]) ? p[2] : 0); s += c; n++; } return n < 20 ? null : 1 >= s / n; };
+  const ids = Object.keys(d.mv.by).filter((id) => !d.odd(id));
+  $('mlBody').innerHTML = multiHTML(multi(ids, { ...d, rs, ma }), { nameOf, mine: new Set(state.watch), date: d.m.dates.at(-1) });
+}
+async function renderSubs(run = false) {
+  if (run && state.market) await scanNow(state.healthMkt || state.market, state.info).catch(() => []);
+  const { scans = [] } = await chrome.storage.local.get('scans'); $('subBody').innerHTML = scansHTML(scans, { nameOf, esc, md });
+}
+$('subBody').addEventListener('click', async (e) => {
+  const x = e.target.closest('[data-del]'); if (x) { if (!x.dataset.sure) { x.dataset.sure = 1; x.textContent = '再按一次確定刪除'; return; } await removeScan(x.dataset.del); renderSubs(); return; }
+  const o = e.target.closest('[data-spec]'); if (o) { picker.setSpec(JSON.parse(o.dataset.spec)); $('pickTabs').querySelector('[data-pk="lab"]').click(); } else if (e.target.closest('[data-new]')) $('pickTabs').querySelector('[data-pk="lab"]').click(); else if (e.target.closest('[data-run]')) { e.target.disabled = true; await renderSubs(true); }
+});
 // 大事拆解每種範本的過去成績，以及近 45 天有沒有發生。只讀已經存下來的，不另外抓新聞
 async function eventInfo() {
   state.evHist ||= await loadEventHistory();
@@ -740,10 +816,11 @@ async function init() {
   sectorsUI.render();
   renderThemes();
   if (!$('secPick').hidden) picker.render(); // 從連結直接開「選股」時，行情這時才讀到
+  if (state.pk === 'multi') renderMulti(); if (state.mk === 'map' && ['cycle', 'chain', 'client'].includes(state.mapMode)) renderMapPanel();
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
-  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); if (!$('secPick').hidden) picker.render(); } }).catch(() => {});
+  ensureMarket().then((m) => { renderHealth(m); renderAnomaly(m); if (m.dates.at(-1) !== state.market?.dates?.at(-1)) { state.market = m; state.gaps = null; build(); renderRotation(); sectorsUI.render(); renderThemes(); if (!$('secPick').hidden) { picker.render(); if (state.pk === 'multi') renderMulti(); } } if (state.mk === 'map' && ['cycle', 'chain'].includes(state.mapMode)) renderMapPanel(); }).catch(() => {});
 }
 init();
 
@@ -767,10 +844,11 @@ $('pickTabs').addEventListener('click', (e) => {
   if (!b) return;
   $('pickTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
-  if (b.dataset.pk === 'lab') picker.render();
+  if (b.dataset.pk === 'lab') picker.render(); else if (b.dataset.pk === 'multi') renderMulti(); else if (b.dataset.pk === 'sub') renderSubs();
+  state.pk = b.dataset.pk;
 });
 // ---------- 分頁：市場（大盤與異常、大事拆解、題材、選股、公告）與產業關係 ----------
-const HEAD = { market: ['MARKET', '市場'], map: ['INDUSTRY', '產業關係'] };
+const HEAD = { market: ['MARKET', '市場'], map: ['INDUSTRY', '產業'] };
 function setMk(t) {
   state.mk = t;
   const map = t === 'map';
@@ -785,6 +863,7 @@ function setMk(t) {
   document.querySelector('h1').firstChild.textContent = `${name} `;
   document.title = `${name}・台股收盤速覽`;
   if (t === 'event') renderEvents();
+  if (t === 'macro') renderMacro();
   if (t === 'pick') picker.render();
   if (map) renderMapPanel();
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
@@ -804,9 +883,10 @@ function route() {
   else if (hk === 'map') { const p = parseMapHash(hv); mapOpen(p.name, p.id); }
   else if (hk === 'chain') { state.mapMode = 'chain'; setMk('map'); }
   else if (hk === 'group') { if (/^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; } state.mapMode = 'group'; setMk('map'); }
-  else if (hk === 'pick' || hk === 'secPick') { if (hv && hv !== 'ww') picker.setPreset(hv); setMk('pick'); if (hv === 'ww') $('pickTabs').querySelector('[data-pk="ww"]').click(); } // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
+  else if (hk === 'pick' || hk === 'secPick') { if (hv && !['ww', 'multi', 'sub'].includes(hv)) picker.setPreset(hv); setMk('pick'); if (['ww', 'multi', 'sub'].includes(hv)) $('pickTabs').querySelector(`[data-pk="${hv}"]`).click(); } // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
   else if (hk === 'impactSec') { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }
-  else if (['market', 'theme', 'news', 'event'].includes(hk)) setMk(hk);
+  else if (hk === 'cycle' || hk === 'client') { if (hk === 'client' && /^[A-Z]{2,5}$/.test(hv || '')) state.client = hv; if (hk === 'cycle' && hv) state.cyOpen = decodeURIComponent(hv); state.mapMode = hk; setMk('map'); }
+  else if (['market', 'macro', 'theme', 'news', 'event'].includes(hk)) setMk(hk);
 }
 setTimeout(route, 0);
 window.addEventListener('hashchange', route);

@@ -36,7 +36,7 @@ a:hover { color: var(--muted); }
 [hidden] { display: none !important; }
 
 /* 三個主要頁面的大按鈕 */
-.pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 0; }
+.pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px; margin-top: 0; }
 .pages a { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 6px 10px; min-height: 44px; border: 1px solid var(--pill); background: var(--card); color: var(--ink); text-decoration: none; }
 .pages a:hover { border-color: var(--ink); }
 .pages a[aria-current='page'] { background: var(--ink); color: #F5F4F0; border-color: var(--ink); }
@@ -77,3 +77,22 @@ a:hover { color: var(--muted); }
 .upd-man summary { cursor: pointer; color: var(--muted); }
 .upd-bad { color: var(--warn); }
 .ver-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+
+/* 通知中心（lib/shell.js） */
+.bell { position: relative; }
+.bell > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--pill); background: var(--card); cursor: pointer; white-space: nowrap; }
+.bell > summary::-webkit-details-marker { display: none; }
+.bell > summary:hover, .bell[open] > summary { border-color: var(--ink); }
+.bell-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #C0392B; color: #FFF; font-size: 12px; line-height: 20px; text-align: center; }
+.bell-body { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; padding: 14px; border: 1px solid var(--ink); background: var(--card); box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.bell-body ol { list-style: none; margin: 8px 0 0; padding: 0; }
+.bell-body li + li { border-top: 1px solid var(--line-soft); }
+.bell-body li a { display: block; padding: 9px 2px; text-decoration: none; }
+.bell-body li a:hover { background: var(--hover); }
+.bell-body li small { display: block; color: var(--muted); }
+.bell-body li.read a { color: var(--muted); }
+/* 每份資料的資料日、取得時間、來源 */
+.stamp { font-size: 12px; color: var(--muted); }
+.stamp a { color: inherit; }
+.stamp.stale { color: var(--warn); }
+.sg-go .sg-code { color: var(--ma2); }

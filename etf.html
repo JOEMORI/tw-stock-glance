@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ETF・台股收盤速覽</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/dashboard.css">
+<link rel="stylesheet" href="styles/radar.css">
+<link rel="stylesheet" href="styles/etf.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <span class="eyebrow">ETF</span>
+      <h1>ETF <span id="asof" class="num"></span></h1>
+    </div>
+    <div class="top-right">
+      <span id="status" role="status"></span>
+      <div class="scale-seg" role="group" aria-label="字體大小"><span class="scale-l">字</span><span id="scaleSeg" style="display:contents"></span></div>
+      <button id="refresh" class="btn" type="button">重新整理</button>
+    </div>
+  </header>
+  <nav class="pages" aria-label="主要頁面">
+    <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
+    <a href="radar.html" data-page="radar" title="大盤、總經、大事、題材、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>大盤、總經、大事、題材、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
+    <a href="radar.html#map" data-page="map" title="上下游、景氣、資金、海外客戶、集團"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業</b><span>上下游、景氣、資金、海外客戶、集團</span></span></a>
+    <a href="etf.html" data-page="etf" title="找 ETF、成分、重疊、配息" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9l7.8 4.5M12 12 4.2 16.5"></path></svg><span class="pg-t"><b>ETF</b><span>找 ETF、成分、重疊、配息</span></span></a>
+    <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股、檢討"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・持股</b><span>盤中、計畫、持股、檢討</span></span></a>
+  </nav>
+
+  <nav id="etTabs" class="jump-links tabs mk-tabs" role="tablist" aria-label="ETF 分頁">
+    <button type="button" role="tab" data-t="find" aria-selected="true">找 ETF</button><button type="button" role="tab" data-t="one" aria-selected="false">這檔裡面有什麼</button><button type="button" role="tab" data-t="compare" aria-selected="false">比較兩檔</button><button type="button" role="tab" data-t="mix" aria-selected="false">合起來看</button><button type="button" role="tab" data-t="div" aria-selected="false">配息日曆</button>
+  </nav>
+  <datalist id="stockList"></datalist>
+  <datalist id="etfList"></datalist>
+
+  <section class="card" data-p="find">
+    <form id="fForm" class="et-form" autocomplete="off">
+      <label class="grow">名稱、代號、投信或指數<input name="q" type="search" placeholder="例如 高股息、元大、0050"></label>
+      <label class="grow">裡面有哪檔股票<input name="holds" type="search" placeholder="例如 2330、台積電"></label>
+      <label>種類<select name="kind"><option value="">全部</option><option value="tw">台股</option><option value="fx">海外</option><option value="bond">債券</option><option value="lev">槓桿反向</option><option value="other">其他</option></select></label>
+      <label>排序<select name="sort"><option value="aum">規模大到小</option><option value="prem">折溢價大到小</option><option value="id">代號</option></select></label>
+    </form>
+    <p id="fNote" class="muted small"></p>
+    <div id="fBody"><p class="empty">載入中</p></div>
+  </section>
+  <section class="card" data-p="one" hidden>
+    <form id="oForm" class="et-form" autocomplete="off"><label class="grow">看哪一檔 ETF<input name="id" type="search" list="etfList" placeholder="代號或名稱"></label><button class="btn" type="submit">看</button></form>
+    <div id="oBody"></div>
+  </section>
+  <section class="card" data-p="compare" hidden>
+    <form id="cForm" class="et-form" autocomplete="off"><label class="grow">第一檔<input name="a" type="search" list="etfList"></label><label class="grow">第二檔<input name="b" type="search" list="etfList"></label><button class="btn" type="submit">比較</button></form>
+    <div id="cBody"></div>
+  </section>
+  <section class="card" data-p="mix" hidden>
+    <h2 class="sec-title">合起來看：實際上買了哪些公司</h2>
+    <p class="muted small">把 ETF 拆成裡面的公司再加總。金額先帶入你填過的持股，可以改，也可以多加一檔看看會變多集中。只在這一頁算，不會存起來。</p>
+    <div id="mRows"></div>
+    <form id="mForm" class="et-form" autocomplete="off"><label class="grow">加一檔 ETF 或股票<input name="id" type="search" list="etfList" placeholder="代號或名稱"></label><label>金額（元）<input name="amt" type="number" min="1" step="1" value="100000"></label><button class="btn" type="submit">加入試算</button><button class="btn" type="button" id="mReset">回到我的持股</button></form>
+    <div id="mBody"></div>
+  </section>
+  <section class="card" data-p="div" hidden>
+    <div class="row-between"><h2 class="sec-title">配息日曆</h2><div id="dSeg" class="seg" role="group" aria-label="範圍"><button type="button" data-v="mine" aria-pressed="true">我的</button><button type="button" data-v="all" aria-pressed="false">全部 ETF</button></div></div>
+    <div id="dBody"></div>
+  </section>
+  <footer class="foot">資料來源：證交所基本市況報導、各投信公布的申購買回清單、ETF 資訊網、櫃買中心。每晚整理一次，不構成投資建議。</footer>
+</div>
+<script type="module" src="etf.js"></script>
+</body>
+</html>

@@ -250,7 +250,7 @@ td.chg small { display: block; font-size: 12px; opacity: .8; }
 .anns summary { cursor: pointer; }
 .anns p { margin: 8px 0 0; color: var(--muted); line-height: 1.6; }
 .term { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
-.find input { min-height: 36px; width: 180px; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
+.find input { min-height: 36px; width: 214px; max-width: 100%; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
 /* 可點開走勢的項目 */
 .mkt .it-click { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .mkt .it-click:hover { background: var(--hover); }
@@ -658,3 +658,17 @@ th[aria-sort='ascending'] .th-sort::after { content: ' ▲'; font-size: 10px; }
 .ai-dlg p { margin: 0; }
 .ai-dlg textarea { width: 100%; padding: 12px 14px; border: 1px solid var(--pill); background: var(--ground); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.7; resize: vertical; }
 .ai-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
+
+/* 事件時間軸 */
+.tl-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin: 8px 0; }
+.tl-tools > input { min-height: 36px; width: 260px; max-width: 100%; padding: 0 10px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
+.tl-tools summary { list-style: none; display: inline-flex; align-items: center; cursor: pointer; } .tl-tools summary::-webkit-details-marker { display: none; }
+.tl-tools form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 8px; } .tl-tools form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); } .tl-tools textarea { width: min(420px, 80vw); font: inherit; padding: 6px 8px; border: 1px solid var(--pill); background: var(--card); } .tl-tools form input { min-height: 34px; border: 1px solid var(--pill); background: var(--card); font: inherit; }
+.tl-t { display: inline-block; border: 1px solid var(--line); padding: 0 6px; font-size: 12px; color: var(--muted); white-space: nowrap; } .tl-t.fix, .tl-f { border-color: var(--warn); color: var(--warn); } .tl-t.me { border-color: var(--ink); color: var(--ink); }
+.tl-f { font-size: 13px; } .evl li.next { border-left: 3px solid var(--ink); padding-left: 10px; }
+.tl-done { display: inline-flex; gap: 8px; margin-top: 6px; } .tl-done input { min-height: 34px; width: 320px; max-width: 60vw; border: 1px solid var(--pill); padding: 0 8px; font: inherit; }
+.sh-lv { max-width: 460px; }
+.et-bar { display: inline-block; width: 110px; height: 9px; background: var(--line-soft); vertical-align: middle; } .et-bar i { display: block; height: 100%; background: var(--ma2); border-radius: 0 3px 3px 0; }
+.cy-more { margin: 12px 0; } .cy-more summary { cursor: pointer; color: var(--muted); }
+.warn-t { color: var(--warn); }
+.tr-sub { margin: 14px 0 6px; font-size: 14px; }

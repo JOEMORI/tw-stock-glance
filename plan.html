@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="styles/dashboard.css">
 <link rel="stylesheet" href="styles/panels.css">
 <link rel="stylesheet" href="styles/plan.css">
+<link rel="stylesheet" href="styles/radar.css">
+<link rel="stylesheet" href="styles/etf.css">
 </head>
 <body>
 <div class="wrap">
@@ -43,16 +45,17 @@
   </header>
   <nav class="pages" aria-label="主要頁面">
     <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
-    <a href="radar.html" data-page="radar" title="族群、法人、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
-    <a href="radar.html#map" data-page="map" title="族群與公司的上下游、誰影響誰"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業關係</b><span>族群與公司的上下游、誰影響誰</span></span></a>
+    <a href="radar.html" data-page="radar" title="大盤、總經、大事、題材、選股、公告"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>大盤、總經、大事、題材、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
+    <a href="radar.html#map" data-page="map" title="上下游、景氣、資金、海外客戶、集團"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業</b><span>上下游、景氣、資金、海外客戶、集團</span></span></a>
+    <a href="etf.html" data-page="etf" title="找 ETF、成分、重疊、配息"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9l7.8 4.5M12 12 4.2 16.5"></path></svg><span class="pg-t"><b>ETF</b><span>找 ETF、成分、重疊、配息</span></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
-    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、計畫、持股</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股、檢討" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・持股</b><span>盤中、計畫、持股、檢討</span></span></a>
   </nav>
-  <nav class="subpages" aria-label="盤中・計畫"><a href="intraday.html">盤中即時</a><a href="plan.html" aria-current="page">計畫與持股</a></nav>
+  <nav class="subpages" aria-label="盤中・持股"><a href="intraday.html">盤中即時</a><a href="plan.html" data-h="plan" aria-current="page">計畫與持股</a><a href="plan.html#risk" data-h="risk">曝險與股息</a><a href="plan.html#review" data-h="review">決策檢討</a></nav>
 
   <div id="pulseBar" class="pulse-bar" hidden></div>
 
-  <section class="card" id="secTrack">
+  <section class="card" id="secTrack" data-hp="plan">
     <div class="row-between">
       <h2 class="sec-title">計畫與持股追蹤</h2>
       <span id="trackNote" class="muted small"></span>
@@ -80,10 +83,41 @@
     <p class="note">持股與計畫只存在這台電腦，不會跟著 Google 帳號同步。換電腦時，用收盤速覽設定裡的備份，勾選「連同持股與計畫」搬過去。損益以收盤價計算，未扣手續費與稅。</p>
   </section>
 
-  <section class="card" id="secRisk">
-    <h2 class="sec-title">持股風險</h2>
-    <p class="muted small">用上面填的股數乘上最新收盤價，看有沒有太集中、市場大跌時大約會跌多少。</p>
+  <section class="card" data-hp="risk" hidden>
+    <h2 class="sec-title">實際上買了哪些公司</h2>
+    <p class="muted small">把你填的持股和 ETF 裡面的公司加在一起，看有沒有太集中。</p>
+    <div id="exBody"><p class="empty">計算中</p></div>
+  </section>
+  <section class="card" id="secRisk" data-hp="risk" hidden>
+    <h2 class="sec-title">市場大跌時大約會跌多少</h2>
     <div id="pfBody"><p class="empty">計算中</p></div>
+  </section>
+  <section class="card" id="secCash" data-hp="risk" hidden>
+    <h2 class="sec-title">股息</h2>
+    <h3 class="sub-title">接下來</h3>
+    <div id="dvNext"></div>
+    <h3 class="sub-title">實際領到的</h3>
+    <form id="rcForm" class="et-form"><label class="grow">哪一筆持股<select name="hid"></select></label><label>入帳日<input name="date" type="date" required></label><label>實收金額（元）<input name="cash" type="number" min="1" step="1" required></label><button class="btn" type="submit">記一筆</button><span id="rcMsg" class="small" role="status"></span></form>
+    <div id="dvYear"></div>
+    <p class="note">只存在這台電腦，不會上傳，備份檔也要勾選「連同持股與計畫」才會包含。</p>
+  </section>
+  <section class="card" id="secReview" data-hp="review" hidden>
+    <h2 class="sec-title" id="dcTitle">記一個新的決定</h2>
+    <form id="dcForm" class="dc-form" autocomplete="off">
+      <div class="et-form"><label class="grow">股票<input name="code" list="stockList" required placeholder="代號或名稱"></label><label>日期<input name="date" type="date" required></label><label>哪天回頭看<input name="due" type="date"></label><label class="grow">帶入追蹤中的計畫<select id="dcPlan"></select></label></div>
+      <label class="dc-t">為什麼這樣決定，什麼情況代表想錯了<textarea name="text" rows="3" maxlength="2000" required placeholder="例如：連三個月營收成長，跌破 95 元或下個月營收轉為減少就賣"></textarea></label>
+      <div class="et-form"><label>打算買的價位<input name="entry" type="number" min="0" step="any"></label><label>停損<input name="stop" type="number" min="0" step="any"></label><label>目標<input name="target" type="number" min="0" step="any"></label><label>打算買幾股<input name="planned" type="number" min="0" step="1"></label></div>
+      <details id="dcAfter"><summary>之後再補：實際買賣與檢討</summary>
+        <div class="et-form"><label>買進日<input name="bought" type="date"></label><label>買價<input name="buy" type="number" min="0" step="any"></label><label>股數<input name="shares" type="number" min="0" step="1"></label><label>賣出日<input name="sold" type="date"></label><label>賣價<input name="sell" type="number" min="0" step="any"></label><label>手續費與稅（元）<input name="fees" type="number" min="0" step="any"></label><label>領到股息（元）<input name="cash" type="number" min="0" step="any"></label></div>
+        <label class="dc-t">結果怎樣，下次會怎麼做<textarea name="review" rows="3" maxlength="2000"></textarea></label>
+      </details>
+      <p><button class="btn" type="submit">存起來</button> <button class="btn" type="button" id="dcClear">清空重填</button> <span id="dcMsg" class="small" role="status"></span></p>
+    </form>
+  </section>
+  <section class="card" data-hp="review" hidden>
+    <h2 class="sec-title">過去的決定</h2>
+    <div id="dcStats"></div><div id="dcList"></div>
+    <p class="note">只存在這台電腦。</p>
   </section>
 
   <footer class="foot">
@@ -92,5 +126,6 @@
   </footer>
 </div>
 <script type="module" src="plan.js"></script>
+<script type="module" src="hold.js"></script>
 </body>
 </html>

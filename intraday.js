@@ -1,7 +1,9 @@
 // 盤中頁：大盤（指數曲線、量能）、盤中族群（每 5 分鐘）、自選股盤中狀態、今天盤中記事，右邊股版即時彈幕。
 // 行情和側邊欄、背景檢查共用一份（lib/live.js），更新節奏在 lib/live-page.js。
 import { initScale, uiScale } from './lib/ui.js';
+import { initShell } from './lib/shell.js';
 initScale();
+initShell();
 import { getSettings } from './lib/storage.js';
 import { readWarn, warnOf, warnTag, warnLine } from './lib/warn.js';
 import { twClock, CLOSE_MIN, sparkSVG, depthText, turnoverEst, turnoverText, parseFmtqik, turnoverRef, themeBoard, misURLs, parseMis } from './lib/intraday.js';

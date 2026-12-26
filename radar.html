@@ -25,14 +25,15 @@
   </header>
   <nav class="pages" aria-label="主要頁面">
     <a href="dashboard.html" data-page="dashboard" title="我的股票：走勢、籌碼、估價"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m7 15 4-4 3 3 5-6"></path></svg><span class="pg-t"><b>收盤速覽</b><span>我的股票：走勢、籌碼、估價</span></span></a>
-    <a href="radar.html" data-page="radar" title="族群、法人、選股、公告" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>族群、法人、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
-    <a href="radar.html#map" data-page="map" title="族群與公司的上下游、誰影響誰"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業關係</b><span>族群與公司的上下游、誰影響誰</span></span></a>
+    <a href="radar.html" data-page="radar" title="大盤、總經、大事、題材、選股、公告" aria-current="page"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle><path d="M12 12 19 5"></path></svg><span class="pg-t"><b>市場</b><span>大盤、總經、大事、題材、選股、公告</span></span><span id="radarBadge" class="pg-badge"></span></a>
+    <a href="radar.html#map" data-page="map" title="上下游、景氣、資金、海外客戶、集團"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="9" width="6" height="6"></rect><rect x="16" y="3" width="6" height="6"></rect><rect x="16" y="15" width="6" height="6"></rect><path d="M8 12h4M16 6h-4v12h4"></path></svg><span class="pg-t"><b>產業</b><span>上下游、景氣、資金、海外客戶、集團</span></span></a>
+    <a href="etf.html" data-page="etf" title="找 ETF、成分、重疊、配息"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v9l7.8 4.5M12 12 4.2 16.5"></path></svg><span class="pg-t"><b>ETF</b><span>找 ETF、成分、重疊、配息</span></span></a>
     <a href="weekly.html" data-page="weekly" title="下週大盤、自選股轉折"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17"></rect><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h8"></path></svg><span class="pg-t"><b>每週報告</b><span>下週大盤、自選股轉折</span></span></a>
-    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・計畫</b><span>盤中、計畫、持股</span></span></a>
+    <a href="intraday.html" data-page="intraday" title="盤中、計畫、持股、檢討"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"></path></svg><span class="pg-t"><b>盤中・持股</b><span>盤中、計畫、持股、檢討</span></span></a>
   </nav>
 
   <nav id="mkTabs" class="jump-links tabs mk-tabs" role="tablist" aria-label="市場分頁">
-    <button type="button" role="tab" data-mk="market" aria-selected="true">大盤與異常</button><button type="button" role="tab" data-mk="event" aria-selected="false">大事拆解</button><button type="button" role="tab" data-mk="theme" aria-selected="false">題材</button><button type="button" role="tab" data-mk="pick" aria-selected="false">選股</button><button type="button" role="tab" data-mk="news" aria-selected="false">公告</button>
+    <button type="button" role="tab" data-mk="market" aria-selected="true">大盤與異常</button><button type="button" role="tab" data-mk="macro" aria-selected="false">國際與總經</button><button type="button" role="tab" data-mk="event" aria-selected="false">大事拆解</button><button type="button" role="tab" data-mk="theme" aria-selected="false">題材</button><button type="button" role="tab" data-mk="pick" aria-selected="false">選股</button><button type="button" role="tab" data-mk="news" aria-selected="false">公告</button>
   </nav>
 
   <section class="card" id="marketHealth" data-mk-panel="market">
@@ -45,6 +46,11 @@
     <div class="row-between"><h2 class="sec-title">今日異常</h2><span id="anoNote" class="muted small"></span></div>
     <p class="muted small">全市場和平常不一樣的股票。每一種都附上過去出現後的實際表現，沒有明顯影響的也照實寫。這是提醒去看，不是買賣訊號。</p>
     <div id="anoBody"><p class="empty">全市場行情下載完成後計算。</p></div>
+  </section>
+
+  <section class="card" id="secMacro" data-mk-panel="macro" hidden>
+    <h2 class="sec-title">國際與總經</h2>
+    <div id="macroBody"><p class="empty">載入中</p></div>
   </section>
 
   <div data-mk-panel="event" hidden>
@@ -102,7 +108,7 @@
 
   <section class="card" id="mapCard" data-mk-panel="map" hidden>
     <div class="gmap-find">
-      <div id="mapMode" class="seg" role="group" aria-label="產業關係分頁"><button type="button" data-v="map" aria-pressed="true">上下游</button><button type="button" data-v="group" aria-pressed="false">集團股</button><button type="button" data-v="chain" aria-pressed="false">哪一段在漲</button></div>
+      <div id="mapMode" class="jump-links tabs mk-tabs" role="tablist" aria-label="產業分頁"><button type="button" role="tab" data-v="map" aria-selected="true">上下游</button><button type="button" role="tab" data-v="cycle" aria-selected="false">景氣</button><button type="button" role="tab" data-v="chain" aria-selected="false">資金輪動</button><button type="button" role="tab" data-v="client" aria-selected="false">海外客戶</button><button type="button" role="tab" data-v="group" aria-selected="false">集團股</button></div>
       <span id="mapNote" class="muted small"></span>
     </div>
     <div id="mapView">
@@ -124,6 +130,20 @@
       </div>
       <div id="mapBody"></div>
     </div>
+    <div id="cyclePanel" hidden>
+      <div class="row-between"><h3 class="sub-title">每個產業現在好不好</h3><div id="cySeg" class="seg" role="group" aria-label="分類方式"><button type="button" data-v="theme" aria-pressed="true">主題</button><button type="button" data-v="ind" aria-pressed="false">官方產業別</button></div></div>
+      <p id="cyNote" class="muted small"></p>
+      <h4 class="tr-sub">這三個月的轉折</h4>
+      <div id="cyTurn"></div>
+      <h4 class="tr-sub">景氣溫度圖</h4>
+      <p class="muted small">顏色越深，和去年或市場差越多。按產業名稱看細節。</p>
+      <div id="cyBody"><p class="empty">計算中</p></div>
+      <details class="cy-more"><summary>五種狀態怎麼分，過去準不準</summary><div id="cyHow" class="small"></div></details>
+    </div>
+    <div id="clientPanel" hidden>
+      <div id="clTabs" class="cat-seg" role="group" aria-label="選一家客戶"></div>
+      <div id="clBody"><p class="empty">載入中</p></div>
+    </div>
     <div id="groupPanel" hidden>
       <div class="row-between"><h3 class="sub-title">集團股：哪些股票背後是同一個集團</h3><span id="grpNote" class="muted small"></span></div>
       <p class="muted small ww-sub">依證交所、櫃買中心公布的大股東與董事持股整理：持股 20% 以上，或 10% 以上又有董事席次，就算同一集團。少數靠未上市公司控股的家族集團另外查證補上。</p>
@@ -136,7 +156,11 @@
       <p class="muted small">粗框是你的自選股。同集團不代表會一起漲：近一年同集團股票扣掉大盤後的漲跌相關只有 0.14，同產業是 0.11。「集團作帳」也沒看到效果：2024 年以來 11 個季底，最後 10 個交易日集團股平均和大盤幾乎一樣（差 −0.01%），11 次只有 5 次贏。以現在的名單回推，僅供參考。</p>
     </div>
     <div id="chainPanel" hidden>
-    <div class="row-between"><h3 class="sub-title">哪一段在漲：資金在上中下游的哪裡</h3><span id="chainNote" class="muted small"></span></div>
+    <h3 class="sub-title">錢正在往哪裡移動</h3>
+    <p class="muted small ww-sub">圓越大，占全市場成交越多。粗框有你的自選股。</p>
+    <div id="cyFlow"><p class="empty">計算中</p></div>
+    <div id="cyFlowNote" class="small"></div>
+    <div class="row-between"><h3 class="sub-title">哪一段在漲：上中下游的哪裡</h3><span id="chainNote" class="muted small"></span></div>
     <p class="muted small ww-sub">分類來自櫃買中心的產業價值鏈平台。每個環節看近 5 日比大盤多漲多少、是整個環節都在漲，還是只有成交金額前三名在漲。</p>
     <h4 class="tr-sub">正在擴散的環節</h4>
     <div id="chainHot" class="chain-hot"></div>
@@ -148,13 +172,14 @@
 
   <section class="card" id="secPick" data-mk-panel="pick" hidden>
     <h2 class="sec-title">選股</h2>
-    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="lab" aria-pressed="true">選股台</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button></div>
+    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="lab" aria-pressed="true">選股台</button><button type="button" data-pk="multi" aria-pressed="false">多重訊號</button><button type="button" data-pk="sub" aria-pressed="false">選股訂閱</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button></div>
     <div data-pk-panel="lab">
       <p class="muted small ww-sub">自己設條件，看今天有哪些股票符合，也看同一組條件從 2019 年到現在贏不贏 0050。拿來縮小研究範圍，不是買進名單。</p>
       <div id="pkPre" class="cat-seg" role="group" aria-label="現成的條件"></div>
       <p id="pkWhy" class="small pk-why"></p>
       <form id="pkForm" class="pk-form" aria-label="自己設條件"></form>
       <h3 class="sub-title">這組條件過去的成績</h3>
+      <p class="pk-save"><button id="saveScan" class="btn" type="button">訂閱這組條件</button> <span id="scanMsg" class="small" role="status"></span></p>
       <div id="pkOut"><p class="empty">讀取歷史資料中</p></div>
       <div class="row-between pk-lh"><h3 class="sub-title">今天符合的股票 <span id="pkNote" class="muted small"></span></h3>
         <div id="pkSort" class="seg sm" role="group" aria-label="排序"><button type="button" data-v="rs" aria-pressed="true">走勢</button><button type="button" data-v="y3" aria-pressed="false">營收</button><button type="button" data-v="up" aria-pressed="false">漲兩成機會</button><button type="button" data-v="dn" aria-pressed="false">跌兩成機會低</button></div></div>
@@ -165,6 +190,13 @@
         <li>走勢：就是其他頁寫的「相對強度」，近 60 日漲幅占三分之二、近 20 日占三分之一，在全市場排第幾，99 最強。警訊有四種：營收連 2 個月比去年少、本業由賺轉虧、體質分最差的 20%、5 天內創 60 日新低。</li>
         <li>漲兩成、跌兩成的機會：過去條件差不多的股票，60 個交易日內收盤曾經漲超過、跌超過 20% 的比例。同一檔可能兩個都碰到。</li>
       </ul>
+    </div>
+    <div data-pk-panel="multi" hidden>
+      <div id="mlBody"><p class="empty">計算中</p></div>
+    </div>
+    <div data-pk-panel="sub" hidden>
+      <p class="muted small ww-sub">把常用的條件存起來，每天收盤後自動比對，告訴你誰新進、誰退出、為什麼。</p>
+      <div id="subBody"></div>
     </div>
     <div data-pk-panel="ww" hidden>
       <div class="row-between"><p class="muted small ww-sub">掃 PTT 股板近 5 天標題與 Google 新聞的「傳出、打入、獨家、接單」類消息，挑出開始被討論、股價還沒大動的個股。只是提醒你去看，不是買賣建議。</p><span class="ww-tools"><span id="wwNote" class="muted small"></span> <button id="wwRefresh" class="btn small" type="button">重新掃描</button></span></div>

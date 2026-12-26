@@ -1,5 +1,7 @@
 import { initScale } from './lib/ui.js';
+import { initShell } from './lib/shell.js';
 initScale();
+initShell();
 import { getWatchlist, getSettings, localKeys } from './lib/storage.js';
 import { loadStock, getStockInfo, loadEntityLong } from './lib/api.js';
 import { analyze, aggregate, levels, breakouts, sma, instDaily, weekBand, weekKeyOf } from './lib/indicators.js';

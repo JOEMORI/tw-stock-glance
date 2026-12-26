@@ -18,6 +18,11 @@ Chrome MV3，純 ES modules，不用建置。改完直接在 `chrome://extension
 | 新聞 | Google 新聞 | 標題與連結 |
 | 財報品質 | FinMind（不用金鑰） | 打開「基本面與估價」才查目前這一檔，每季一次 |
 
+| ETF 清單、淨值、單位數 | 證交所 MIS 的 `all_etf.txt` | GitHub 每晚一次（`scripts/etf-data.mjs`） |
+| ETF 成分股 | 元大、富邦、群益、野村、復華的公開頁，其他用 ETF 資訊網（前 50 檔） | 每晚一次，每個請求間隔 1.5 到 4 秒，同一天已有就不重抓，最多 7 分鐘 |
+| 期貨、選擇權、匯率、貨幣、外銷訂單、出口、美債、海外客戶季報、董監持股 | 期交所、央行、經濟部、財政部、美國財政部、Yahoo、證交所開放資料 | 每晚一次（`scripts/world-data.mjs`） |
+| 歷史公告 | 公開資訊觀測站 | 打開「新聞公告」才查那一檔，今年和去年各一次，被擋就停六小時 |
+
 不使用任何金鑰，也不繞過網站的存取限制。被擋就等，不重試硬闖。
 
 ### 內建的資料檔
@@ -38,12 +43,15 @@ Chrome MV3，純 ES modules，不用建置。改完直接在 `chrome://extension
 - 沒有圖的三個題材（低軌衛星、無人機、減重新藥）在 `lib/sectors.js`，題材的關鍵字在 `lib/themes.js`。
 - 改了族群或關係要重跑 `node scripts/check-links.mjs --write`，測試會提醒。
 
+海外客戶的名單在 `lib/client-map.js`，每一條都要有出處，分 A（客戶公布）、C（媒體報導）兩級，沒有出處的不放。
+
 一檔股票該畫哪張圖由 `lib/flow-map.js` 決定，畫面在 `lib/flow-ui.js`。
 
 ## 每晚的工作
 
 `.github/workflows/pages.yml` 在每個交易日 17:05、21:45 執行，只用公開的全市場資料，不含任何人的自選股或持股：
-1. 整理手機版要用的資料、題材雷達、公司公告，發布到 GitHub Pages。
+1. 整理手機版要用的資料、題材雷達、公司公告、ETF、總經，發布到 GitHub Pages。ETF 和總經失敗不影響發布，插件會沿用上次的並標出日期。
+   - 選填：在儲存庫的 Secrets 設定 `SEC_CONTACT`（格式「名稱 信箱」），才會向美國證管會要官方季報。
 2. `scripts/history.mjs`、`scripts/chips-history.mjs` 往回補 2019 年起的行情與籌碼，供重驗訊號用，不進插件。
 3. `scripts/model/kronos_forecast.py` 跑 Kronos 預測，結果在 `data/forecast.json`。模型失敗不影響網站發布。
 
@@ -53,11 +61,12 @@ Chrome MV3，純 ES modules，不用建置。改完直接在 `chrome://extension
 
 ```
 npm test
-python3 scripts/check_pages.py [本機資料 JSON] [截圖資料夾]
+python3 scripts/check_pages.py [本機資料 JSON] [截圖資料夾] [每晚整理的資料夾]
 ```
 
 - `npm test`：全部離線，不連網。`tests/indicators-golden.test.mjs` 固定 MA、RSI、KD、MACD 與訊號的結果，不可更動。
 - `scripts/check_pages.py`：用瀏覽器實際打開每一頁，檢查程式錯誤、版面溢出與按鈕樣式，需要 playwright。
+- `node scripts/check-cycle.mjs <歷史資料夾>`：重驗景氣狀態、資金輪動、多重訊號過去準不準，數字抄在 `lib/cycle.js`。
 - 發布前另外要在真的 Chromium 按一次「現在更新」。
 
 ## 發布

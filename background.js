@@ -6,6 +6,8 @@
 // 時間到的時候 Chrome 沒開或電腦睡著，重開之後補跑（lib/jobs.js）；資料還沒公布或連不上會再試兩次。
 import { getWatchlist, getSettings, getObserve, getKeywords } from './lib/storage.js';
 import { classify } from './lib/intel.js';
+import { scanNow } from './lib/subscriptions.js';
+import { loadRemote } from './lib/remote.js';
 import { collectAnnouncements } from './lib/announce.js';
 import { loadStock, loadEntity, loadChips, getStockInfo } from './lib/api.js';
 import { ensureArchive } from './lib/archive.js';
@@ -238,6 +240,7 @@ async function dailyRefresh(job) {
     await chrome.storage.session?.remove('liveRefs'); // 早上補跑時，已經算好的支撐壓力要用新資料重算
     await chrome.storage.local.set({ ivRef: { ...old, ...ivRef } });
   }
+  await refreshRemote();
   await noticeAnnouncements(ids);
   await chrome.action.setBadgeBackgroundColor({ color: '#1A1A1A' });
   await chrome.action.setBadgeText({ text: flagged.length ? String(flagged.length) : '' });
@@ -257,7 +260,7 @@ async function dailyRefresh(job) {
   let track = { events: [] };
   try {
     const anns = await collectAnnouncements().catch(() => ({}));
-    track = await evaluateAll({
+    track = await evaluateAll({ commit: true,
       getData: (id) => loadStock(id, { lite: !ids.includes(id), want: detail?.date }),
       patch: (id, d) => patchData(d, detail, id), analyzeFn: analyze, anns, names, today,
     });
@@ -287,6 +290,13 @@ async function dailyRefresh(job) {
     items.push(...rotationItems(pulse.rotation));
   }
   for (const f of flagged) items.push({ pri: f.alert ? 2 : 3, kind: '自選股', id: f.id, name: nameOf(f.id), text: `${nameOf(f.id)}：${f.signals.slice(0, 2).join('、')}`, reasons: f.signals.slice(0, 2).map((g) => ({ g })) });
+  if (mk?.dates?.at(-1) === job.date) try {
+    const changes = await scanNow(mk,stockinfo?.map || {});
+    if (notify && changes.length) chrome.notifications.create('scans-'+Date.now(), {
+      type:'basic', iconUrl:'icons/icon128.png', title:'選股訂閱有變化',
+      message:changes.map(s=>s.name+' 新進 '+s.added.length+'、退出 '+s.left.length).join('\n').slice(0,390)
+    });
+  } catch { /* 保留前次快照 */ }
   const brief = buildBrief(items);
   // 計畫與持股是你自己設的，不管通知開關都發；其他只在開啟通知時發
   const urgent = track.events.some((x) => x.pri <= 3) || [...fund, ...weak].some((x) => x.fresh && x.pri === 1);
@@ -319,9 +329,11 @@ async function noticeWarn(ids, holds) {
   if (out.length) chrome.notifications.create('warn-' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', priority: 2, title: '處置股', message: out.join('\n').slice(0, 400) });
 }
 
+// GitHub 每晚整理的 ETF、總經、海外客戶，先抓好放著，打開頁面就有
+const refreshRemote = () => Promise.all(['etf', 'etf-hist', 'etf-w', 'world', 'insiders'].map((k) => loadRemote(k).catch(() => null)));
 // 晚上融資融券公布後：補抓融資、每日主力買賣超與 1、5 日分點，算籌碼訊號，記進成績單，有新訊號就通知
 async function marginRefresh(job) {
-  const ids = await getWatchlist();
+  const ids = [...new Set([...await getWatchlist(), ...(await getHoldings().catch(() => [])).map(h => h.id)])];
   const holds = new Set((await getHoldings().catch(() => [])).map((h) => h.id));
   const detail = await readDetail().catch(() => null);
   const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
@@ -352,6 +364,7 @@ async function marginRefresh(job) {
     } catch (e) { /* 單檔失敗略過 */ }
   }
   await job.done();
+  await refreshRemote();
   await noticeAnnouncements(ids);
   await noticeWarn(ids, holds).catch(() => {});
   if (!lines.length) return;
@@ -367,7 +380,7 @@ async function marginRefresh(job) {
 // 自選股的新公司公告（重大訊息）：不受通知開關影響，因為是第一手消息
 async function noticeAnnouncements(ids) {
   let list = [];
-  const watched = [...new Set([...ids, ...(await getObserve().catch(() => []))])];
+  const watched = [...new Set([...ids, ...(await getHoldings().catch(() => [])).map(h => h.id), ...(await getObserve().catch(() => []))])];
   // newAnnouncements 會更新「上次通知時間」，所以先記下時間，再找全市場的關鍵字公告
   const { annsNotified: since = 0 } = await chrome.storage.local.get('annsNotified');
   try { list = await newAnnouncements(watched); } catch (e) { return; }
@@ -425,7 +438,8 @@ async function weeklyNotice(job) {
 
 chrome.notifications.onClicked.addListener(async (id) => {
   const { easyFirst } = await chrome.storage.local.get('easyFirst');
-  if (id.startsWith('weekly-')) chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') });
+  if (id.startsWith('scans-')) chrome.tabs.create({url:chrome.runtime.getURL('radar.html#pick=sub')});
+  else if (id.startsWith('weekly-')) chrome.tabs.create({ url: chrome.runtime.getURL('weekly.html') });
   else if (easyFirst) openPage('easy.html'); // 平常用大字版的人，通知也開大字版
   else if (id.startsWith('live-')) openPage('intraday.html');
   else chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });

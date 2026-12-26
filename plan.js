@@ -1,7 +1,9 @@
 // 計畫與持股頁：追蹤中的計畫、持股、持股風險，以及資金設定。擬計畫在個股頁的「走勢與體檢」（4.9 併過去）。
 // 行情沿用收盤速覽的資料層（全市場行情、Yahoo 兩年日 K、交易所最新一天補丁），不另外查詢。
 import { initScale, uiScale } from './lib/ui.js';
+import { initShell } from './lib/shell.js';
 initScale();
+initShell();
 import { getWatchlist, getSettings } from './lib/storage.js';
 import { getStockInfo, loadStock } from './lib/api.js';
 import { analyze } from './lib/indicators.js';
@@ -116,7 +118,7 @@ async function loadTrackNow() {
   try {
     const anns = await collectAnnouncements().catch(() => ({}));
     const names = Object.fromEntries(Object.entries(S.info).map(([k, v]) => [k, v.name]));
-    res = await evaluateAll({
+    res = await evaluateAll({ commit: false,
       getData: (id) => loadStock(id, { lite: !S.watch.includes(id), want: S.detail?.date }),
       patch: (id, d) => patchData(d, S.detail, id), analyzeFn: analyze, anns, names, today: tw(),
     });
@@ -162,7 +164,7 @@ function renderTrack(res, log) {
       <td>${md(p.date)}</td><td>${fmtP(p.entry)}</td><td class="down">${fmtP(p.stop)}</td><td class="up">${fmtP(p.target)}</td>
       <td class="l"><span class="st ${STATE_CLS[st]}">${PLAN_STATE[st]}</span></td>
       <td class="${tone(cur?.R)}">${cur?.R == null ? '–' : (cur.R >= 0 ? '+' : '−') + Math.abs(cur.R).toFixed(2)}</td>
-      <td class="l small">${esc(note)}</td>
+      <td class="l small">${esc(note)} <a href="#review=${encodeURIComponent(p.pid)}">寫下理由</a></td>
       <td>${closed ? '' : `<button type="button" class="del" data-pid="${esc(p.pid)}" aria-label="停止追蹤 ${esc(nm(p.id))}">×</button>`}</td></tr>`;
   }).join('') : '<tr><td colspan="9" class="l empty">還沒有追蹤中的計畫。打開一檔股票，在「走勢與體檢」的隔日計畫按「加入追蹤」。</td></tr>';
   const st = planStats(log);

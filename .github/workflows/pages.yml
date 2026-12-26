@@ -39,6 +39,17 @@ jobs:
         run: bash scripts/build-site.sh _site
       - name: 抓資料
         run: node scripts/build-data.mjs _site/data .cache/store.json
+      # 這兩步失敗不影響網站發布，插件會沿用上次的資料並標出日期
+      - name: 整理 ETF（全市場淨值、規模、成分股與增減）
+        continue-on-error: true
+        timeout-minutes: 12
+        run: node scripts/etf-data.mjs _site/data .cache/etf.json
+      - name: 整理總經、期貨、海外客戶、董監持股
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}   # 選填：美國證管會要求程式報上名稱與聯絡信箱，沒設定就不向它要資料
+        run: node scripts/world-data.mjs _site/data .cache/world.json
       - uses: actions/upload-artifact@v4
         with:
           name: site
