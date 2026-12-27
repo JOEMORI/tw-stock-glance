@@ -17,7 +17,6 @@ Chrome MV3，純 ES modules，不用建置。改完直接在 `chrome://extension
 | 分點 | 富邦證券「主力進出」公開頁面 | 連不上時改用 MoneyDJ、元大的同一套頁面 |
 | 新聞 | Google 新聞 | 標題與連結 |
 | 財報品質 | FinMind（不用金鑰） | 打開「基本面與估價」才查目前這一檔，每季一次 |
-
 | ETF 清單、淨值、單位數 | 證交所 MIS 的 `all_etf.txt` | GitHub 每晚一次（`scripts/etf-data.mjs`） |
 | ETF 成分股 | 元大、富邦、群益、野村、復華的公開頁，其他用 ETF 資訊網（前 50 檔） | 每晚一次，每個請求間隔 1.5 到 4 秒，同一天已有就不重抓，最多 7 分鐘 |
 | 期貨、選擇權、匯率、貨幣、外銷訂單、出口、美債、海外客戶季報、董監持股 | 期交所、央行、經濟部、財政部、美國財政部、Yahoo、證交所開放資料 | 每晚一次（`scripts/world-data.mjs`） |
@@ -26,6 +25,7 @@ Chrome MV3，純 ES modules，不用建置。改完直接在 `chrome://extension
 不使用任何金鑰，也不繞過網站的存取限制。被擋就等，不重試硬闖。
 
 ### 內建的資料檔
+
 | 檔案 | 內容 | 更新 |
 | --- | --- | --- |
 | `data/companies.json` | 約 2,000 家的主要業務與產業鏈位置 | 每季 `python3 scripts/build_companies.py <工作資料夾> data/companies.json`（約一小時） |
