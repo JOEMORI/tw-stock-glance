@@ -13,7 +13,7 @@ globalThis.setTimeout = (f, ms, ...a) => { if (ms >= 1000 && ms <= 5000) { now +
 const tw = (d, h, m, s = 0) => RealDate.UTC(2026, 11, d, h - 8, m, s);
 
 // 假的證交所：Q 是 { 'tse_2330': [昨收, 現價, 開盤] }
-let Q = {}, day = '20261216', mode = 'ok', calls = [];
+let Q = {}, day = '20261216', at = '10:00:00', mode = 'ok', calls = [];
 globalThis.fetch = async (u, o) => {
   u = String(u);
   if (u.startsWith('ext://')) return new Response(JSON.stringify({ list: {} }));
@@ -25,7 +25,7 @@ globalThis.fetch = async (u, o) => {
   if (u.includes('mis_ohlc')) return new Response(JSON.stringify({ ohlcArray: [{ t: String(tw(16, 9, 0)), c: '100' }], staticObj: { tz: '1' } }));
   if (u.includes('interval=5m')) return new Response(JSON.stringify({ chart: { result: [{ meta: {}, timestamp: [tw(16, 9, 0) / 1000, tw(16, 9, 5) / 1000], indicators: { quote: [{ open: [100, 99], high: [100, 99], low: [99, 95], close: [99, 96] }] } }] } }));
   const ch = decodeURIComponent(u.match(/ex_ch=([^&]+)/)[1]).split('|').map((x) => x.replace('.tw', ''));
-  return new Response(JSON.stringify({ msgArray: ch.filter((x) => Q[x]).map((x) => ({ c: x.slice(4), n: x.slice(4), ex: x.slice(0, 3), d: day, t: '10:00:00', y: String(Q[x][0]), z: String(Q[x][1]), o: String(Q[x][2] ?? Q[x][1]), h: String(Q[x][1]), l: String(Q[x][1]), v: '10' })) }));
+  return new Response(JSON.stringify({ msgArray: ch.filter((x) => Q[x]).map((x) => ({ c: x.slice(4), n: x.slice(4), ex: x.slice(0, 3), d: day, t: at, y: String(Q[x][0]), z: String(Q[x][1]), o: String(Q[x][2] ?? Q[x][1]), h: String(Q[x][1]), l: String(Q[x][1]), v: '10' })) }));
 };
 const reset = (d, h, m) => { for (const a in db) for (const k in db[a]) delete db[a][k]; now = tw(d, h, m); mode = 'ok'; calls = []; day = '20261216'; Q = { tse_t00: [100, 99], otc_o00: [100, 101], tse_2330: [1000, 990], otc_6488: [500, 505] }; };
 const L = await import('../lib/live.js');
@@ -156,6 +156,17 @@ test('夜盤問期交所，日盤問證交所；一分鐘內不重問', async ()
   assert.deepEqual([d.price, d.night], [99, false]);
   mode = 'off'; now += 120e3;
   assert.equal((await L.refreshFut('day')).price, 99, '連不上時沿用剛剛的');
+});
+test('交易所慢了一分多鐘：價格記在它自己的時間上，不是問到的時間', async () => {
+  reset(16, 9, 5); now += 33e3; at = '09:04:15';
+  const s = await L.refreshQuotes(mine(['2330']));
+  assert.equal(s.qt, tw(16, 9, 4, 15));
+  assert.deepEqual(db.session.liveTicks.d['2330'].map((x) => x[0]), [tw(16, 9, 4)]);
+  now = tw(16, 9, 6); at = '09:05:55'; await L.refreshQuotes(mine(['2330']), 0);
+  assert.deepEqual(db.session.liveTicks.d['2330'].map((x) => x[0]), [tw(16, 9, 4), tw(16, 9, 5)]);
+  now = tw(16, 9, 7); at = '08:59:58'; await L.refreshQuotes(mine(['2330']), 0);
+  assert.deepEqual(db.session.liveTicks.d['2330'].map((x) => x[0]), [tw(16, 9, 4), tw(16, 9, 5)], '時間往回跳：不會跑到前面去');
+  at = '10:00:00';
 });
 test('颱風天：交易所回的是前一天，不記進今天的走勢，也不當成今天的報價', async () => {
   reset(17, 10, 0);

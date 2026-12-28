@@ -42,7 +42,7 @@ import { getModels, stockForecast, recordOf, forecastItems, modelVersion } from 
 import { evalPreds, loadPredLog, recordPreds, forwardFromMarket, settlePreds } from './lib/predlog.js';
 import { OPEN_MIN, CLOSE_MIN, inSession, twClock, todayQuotes, refOf, freshEvents, nextLiveTime } from './lib/intraday.js';
 import { loadMine, withRefs, refreshQuotes, refreshBase, refreshFut, readTicks, readPace, rowsOf, preRowsOf } from './lib/live.js';
-import { PRE_MIN, idxEvents, whyLive, liveNotice, preNotice, splitNotices, batchNotice } from './lib/live-calc.js';
+import { PRE_MIN, idxEvents, whyLive, liveNotice, preNotice, splitNotices, batchNotice, lagText } from './lib/live-calc.js';
 
 const LIVE = 'intraday-check';
 
@@ -461,17 +461,17 @@ async function intradayCheck() {
     const snap = await refreshQuotes(mine, Math.max(25e3, (await readPace()).every - 5e3)), q = todayQuotes(snap.q);
     if (!Object.keys(q).length) return; // 沒開盤（颱風天）：交易所回的是前一天的
     const rows = rowsOf(mine, snap);
-    const ix = idxEvents(q.t00, (await readTicks())?.d?.t00 || []);
+    const ix = idxEvents(q.t00, (await readTicks())?.d?.t00 || [], snap.qt || Date.now());
     if (ix.length) rows.unshift({ id: 't00', name: '大盤', price: q.t00.price, chgPct: pctOf(q.t00), events: ix });
     const { ivSeen = {} } = await chrome.storage.local.get('ivSeen');
     const { fresh, seen } = freshEvents(rows, ivSeen, twClock().date);
     if (fresh.length) await chrome.storage.local.set({ ivSeen: seen });
     // 已經漲停、跌停的，不用再說突破壓力、跌破支撐
     const limit = new Set(rows.filter((r) => r.events.some((e) => e.key.startsWith('limit'))).map((r) => r.id));
-    await notifyLive(fresh.filter((x) => (PERSONAL.test(x.ev.key) || st.notify) && !(limit.has(x.id) && /^(res|sup)/.test(x.ev.key))), rows, mine, pctOf(q.t00));
+    await notifyLive(fresh.filter((x) => (PERSONAL.test(x.ev.key) || st.notify) && !(limit.has(x.id) && /^(res|sup)/.test(x.ev.key))), rows, mine, pctOf(q.t00), lagText(snap));
   });
 }
-async function notifyLive(fresh, rows, mine, idx) {
+async function notifyLive(fresh, rows, mine, idx, lag) {
   const box = chrome.storage.session || chrome.storage.local, c = twClock(), { livePend } = await box.get('livePend');
   const { now, batch, pend } = splitNotices(fresh, livePend, Date.now(), c.date, c.min >= CLOSE_MIN);
   if (fresh.length || batch.length) await box.set({ livePend: pend });
@@ -480,11 +480,11 @@ async function notifyLive(fresh, rows, mine, idx) {
   const base = await Promise.race([refreshBase(mine, 10 * 60e3).catch(() => null), new Promise((r) => { setTimeout(() => r(null), 40e3); })]);
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   const show = (id, n, urgent) => chrome.notifications.create(`live-${id}-${Date.now()}`, { type: 'basic', iconUrl: 'icons/icon128.png', priority: urgent ? 2 : 1, title: n.title, message: n.message.slice(0, 400) });
-  const one = (x, urgent) => { if (by[x.id]) show(x.id, liveNotice(by[x.id], x.evs, x.id === 't00' ? null : whyLive(by[x.id].chgPct, base, x.id, idx)), urgent); };
+  const one = (x, urgent) => { if (by[x.id]) show(x.id, liveNotice(by[x.id], x.evs, x.id === 't00' ? null : whyLive(by[x.id].chgPct, base, x.id, idx), lag), urgent); };
   for (const x of now.slice(0, 4)) one(x, x.evs.some((e) => e.pri === 1));
   const rest = [...now.slice(4), ...batch];
   if (rest.length === 1) one(rest[0], false);
-  else if (rest.length) show('more', batchNotice(rest, by, idx, base), false);
+  else if (rest.length) show('more', batchNotice(rest, by, idx, base, lag), false);
 }
 // 開盤前（08:56）：試撮碰到停損、計畫價、提醒價、支撐壓力，或台指期大漲大跌，通知一則
 async function preOpenCheck() {

@@ -144,6 +144,8 @@ await test('自己記的每分鐘價：同一分鐘合併高低、換日清空�
   assert.deepEqual(addTicks(st, {}, tw(2026, 12, 8, 9, 1)).d, {});
   const old = addTicks({ date: '2026-12-07', d: { 2330: [[tw(2026, 12, 7, 11, 18), 2186]] } }, q(2187, 2180, 2200), tw(2026, 12, 7, 11, 18) + 50e3);
   assert.deepEqual(old.d['2330'], [[tw(2026, 12, 7, 11, 18), 2187, 2186, 2187]], '舊版存的兩欄也接得上');
+  const back = addTicks(st, q(2188, 2170, 2200), tw(2026, 12, 7, 11, 17));
+  assert.deepEqual(back.d['2330'].map((x) => x[0]), [tw(2026, 12, 7, 11, 18), tw(2026, 12, 7, 11, 19)], '交易所突然變慢，時間往回跳：併進最後一分鐘，順序不亂');
   const c = mergeCurve(yh.pts, [[tw(2026, 12, 7, 10, 30), 1], ...st.d['2330']]);
   assert.equal(c.length, 27, 'Yahoo 已經有的時段不重複');
   assert.equal(c.at(-1)[1], 2190);

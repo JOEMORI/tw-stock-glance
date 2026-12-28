@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextPace, paceText, FAST, SLOW, makeBasket, baseOf, whyLive, whyParts, whyText, pastText, PAST, idxEvents, preRow, preNotice, parseFutSide, parseTaifex, nightText, liveNotice, splitNotices, batchNotice, HOLD_MS } from '../lib/live-calc.js';
+import fs from 'node:fs';
+import { parseMis } from '../lib/intraday.js';
+import { nextPace, paceText, FAST, SLOW, makeBasket, baseOf, whyLive, whyParts, whyText, pastText, PAST, idxEvents, preRow, preNotice, parseFutSide, parseTaifex, nightText, liveNotice, splitNotices, batchNotice, HOLD_MS, quoteAt, lagSec, lagText } from '../lib/live-calc.js';
 import { daySeries, hasHole, spans, stockLog, indexLog, bigMoves, sortLog, logSummary } from '../lib/livelog.js';
 import { indexHTML, rowHTML, orderRows, preHTML, logHTML, pipHTML } from '../lib/live-view.js';
 
@@ -94,6 +96,41 @@ test('開盤前：試撮碰到價位，說法是「低於」不是「跌破」�
   assert.ok(preNotice([], { pct: 1.8 }), '台指期大漲大跌也提醒');
   const sup = preRow('3', { name: '丙', sup: 95, prev: 100 }, q);
   assert.equal(preNotice([sup], null, { all: false }), null, '關掉收盤後通知時，支撐壓力不吵');
+});
+test('開盤前：計畫價、提醒價也只說在上面還是下面，不說可以進場', () => {
+  const ref = { name: '甲', prev: 100 }, q = (trial) => ({ trial, prev: 100, up: 110, down: 90 }), t = (trial, ctx) => preRow('1', ref, q(trial), ctx).events.map((e) => e.t);
+  assert.deepEqual(t(104, { plans: [{ entry: 103 }] }), ['在計畫觸發價 103.0 以上']);
+  assert.deepEqual(t(97, { plans: [{ entry: 98, entryMode: 'limit' }] }), ['在計畫買價 98.00 以下']);
+  assert.deepEqual(t(96, { plans: [{}, { entered: true, stop: 96, target: 120 }] }), ['在計畫停損 96.00 以下']);
+  assert.deepEqual(t(104, { plans: [{ entered: true, stop: 90, target: 104 }] }), ['在計畫目標 104.0 以上']);
+  assert.deepEqual(t(104, { alert: { above: 103 } }), ['高於提醒價 103.0']);
+  assert.deepEqual(t(96, { alert: { below: 97 } }), ['低於提醒價 97.00']);
+  for (const ctx of [{ plans: [{ entry: 103 }] }, { alert: { above: 103 } }]) assert.doesNotMatch(preNotice([preRow('1', ref, q(104), ctx)], null).message, /碰到|突破|進場/);
+});
+// 2026-12-28 開盤前後從證交所拿到的真實回應，欄位沒有改過
+const REAL = JSON.parse(fs.readFileSync(new URL('./fixtures/mis_open_20261228.json', import.meta.url), 'utf8')), D28 = '2026-12-28';
+const realSnap = (hms) => { const q = parseMis(REAL[hms]); return { at: Date.parse(`${D28}T${hms}+08:00`), date: D28, q, qt: quoteAt(q, D28) }; };
+test('真實的試撮：日期是今天，沒有開盤價，試撮價和量在自己的欄位；開盤後就沒有試撮價', () => {
+  const a = realSnap('08:58:45').q, b = realSnap('09:05:33').q;
+  assert.deepEqual([a[2330].date, a[2330].open, a[2330].trial, a[2330].trialVol, a[2330].vol], ['20261228', null, 2080, 633, 0]);
+  assert.equal(a.t00.price, null, '9 點前沒有指數');
+  assert.deepEqual([b[2330].open, b[2330].price, b[2330].trial, b[2330].trialVol, b[2330].vol], [2100, 2110, null, 0, 1306], 'z 是「-」時用最後一筆成交');
+  assert.equal(b.t00.price, 38135.88);
+  const r = preRow('2603', { name: '長榮', prev: 256, sup: 255, res: 262 }, a[2603], { holding: { stop: 254.5 } });
+  assert.deepEqual([r.price, r.chgPct.toFixed(2), r.events.map((e) => e.t)], [254.5, '-0.59', ['低於持股停損 254.5', '低於支撐 255.0']]);
+});
+test('交易所慢了多少：幾秒的不提，慢 45 秒以上寫出價格是幾點的；9:01 前、13:25 後不算', () => {
+  assert.equal(lagText(realSnap('08:42:12')), ''); assert.equal(lagText(realSnap('08:58:45')), '');
+  const s = realSnap('09:05:33');
+  assert.equal(lagSec(s), 78); assert.equal(lagText(s), '價格是 09:04:15 的（證交所慢 78 秒）');
+  assert.equal(lagText({ ...s, at: s.at - 34e3 }), '', '慢 44 秒');
+  assert.equal(lagText({ ...s, at: s.at + 120e3 }), '價格是 09:04:15 的（證交所慢 3 分鐘）');
+  assert.equal(lagText({ ...s, at: Date.parse(D28 + 'T13:26:00+08:00') }), '', '收盤前集合競價');
+  assert.equal(lagText({ ...s, qt: null }), ''); assert.equal(lagText(null), ''); assert.equal(quoteAt(s.q, '2026-12-29'), null, '不是當天的');
+  const row = { name: '甲', price: 95, chgPct: -5 }, ev = [{ key: 'stop', pri: 1, t: '跌破持股停損 96.00' }];
+  assert.match(liveNotice(row, ev, null, lagText(s)).message, /^跌破持股停損 96\.00\n[^]*\n價格是 09:04:15 的（證交所慢 78 秒）$/);
+  assert.doesNotMatch(liveNotice(row, ev, null).message, /價格是/);
+  assert.match(batchNotice([{ id: '1', evs: ev }], { 1: row }, -1, null, lagText(s)).message, /\n價格是 09:04:15 的（證交所慢 78 秒）$/);
 });
 test('台指期：證交所日盤、期交所夜盤挑成交量最大的月份', () => {
   const d = parseFutSide({ msgArray: [{ c: 'TX017', d: '20261224', t: '13:45:00', y: '37364.00', z: '38306.00' }] });
