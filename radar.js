@@ -616,6 +616,7 @@ async function numsNow() {
 async function renderMap() {
   const seq = state.mapSeq = (state.mapSeq || 0) + 1, late = () => seq !== state.mapSeq || state.mk !== 'map' || state.mapMode !== 'map'; // 等資料時又換了一張
   const chains = await loadChains().catch(() => ({ list: [] }));
+  state.ui ||= (await chrome.storage.local.get('uiCollapsed').catch(() => ({}))).uiCollapsed || {};
   if (late()) return;
   const chart = pickChart(chains), m = chart.kind === 'map' ? mapOf(chart.key) : null, mk = state.healthMkt || state.market;
   state.mapName = chart.key;
@@ -644,9 +645,10 @@ function paintMap() {
   const opened = [...$('mapFlow').querySelectorAll('details[open] > summary')].map((x) => x.textContent), same = $('mapFlow').dataset.key === chart.key + chart.name;
   const tile = (x, cls, inner, title) => `<button type="button" class="${cls}" data-co="${esc(x)}" aria-pressed="${x === id}" title="${esc(title)}">${inner}</button>`;
   $('mapFlow').dataset.key = chart.key + chart.name;
-  $('mapFlow').innerHTML = `<h2 class="fl-t">${esc(chart.name)}${r ? ` <span class="num small ${tone(r.ex5)}">近 5 日比大盤 ${sPct(r.ex5, 1)}</span>` : ''}</h2>
+  const roles = chart.kind === 'map' && !!state.ui?.flRoles; // 每家公司寫出做什麼，記住上次選的
+  $('mapFlow').innerHTML = `<div class="fl-top"><h2 class="fl-t">${esc(chart.name)}${r ? ` <span class="num small ${tone(r.ex5)}">近 5 日比大盤 ${sPct(r.ex5, 1)}</span>` : ''}</h2>${chart.kind === 'map' ? `<button type="button" class="btn" data-roles aria-pressed="${roles}">每家做什麼</button>` : ''}</div>
     ${id ? `<p class="fl-me">${esc(whereText(chart, id, nameOf(id)))}</p>` : ''}${m1(gistOf(chart.key))}
-    ${flowHTML(chart, { esc, sPct, tone, nameOf, mine, focus: id, calc: k?.calc, tile, short: shortName, mapCalc: k ? (n) => k.calc(countIds(mapOf(n))) : null })}${toHTML(chart, { esc, short: shortName })}${legendHTML(mine.size > 0)}${chartNote(chart, esc)}`;
+    ${flowHTML(chart, { esc, sPct, tone, nameOf, mine, focus: id, roles, calc: k?.calc, tile, short: shortName, mapCalc: k ? (n) => k.calc(countIds(mapOf(n))) : null })}${toHTML(chart, { esc, short: shortName })}${legendHTML(mine.size > 0, chart.share)}${chartNote(chart, esc)}`;
   if (same) $('mapFlow').querySelectorAll('details > summary').forEach((x) => { if (opened.includes(x.textContent)) x.parentElement.open = true; });
   $('mapCo').innerHTML = id ? coHTML(id, chart, { esc, sPct, tone, md, nameOf, mine, nums, anns, biz: builtinInfo(id)?.biz || '', group: groups && groupOf(groups, id), others: of(id).filter((c) => c.key !== chart.key).slice(0, 5) }) : '<p class="muted">按一家公司，看它做什麼、營收和近況。</p>';
   const ids = state.watch.filter((x) => state.info[x]), count = mineCount(state.watch), hint = mapsIn(chart), sel = chart.kind === 'map' ? chart.key : '';
@@ -672,6 +674,7 @@ $('mapCard').addEventListener('click', (e) => {
     if (matchMedia('(max-width: 1080px)').matches) $('mapCo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     return;
   }
+  if (e.target.closest('[data-roles]')) { state.ui = { ...state.ui, flRoles: !state.ui?.flRoles }; chrome.storage.local.set({ uiCollapsed: state.ui }).catch(() => {}); paintMap(); $('mapFlow').querySelector('[data-roles]')?.focus({ preventScroll: true }); return; }
   if (at('find')) { mapFind(at('find')); return; }
   if (at('group')) { state.grp = { sort: 'size', two: false, q: at('group') }; $('grpQ').value = at('group'); state.mapMode = 'group'; history.replaceState(null, '', `#group=${at('group')}`); renderMapPanel(); window.scrollTo({ top: 0 }); return; }
   if (at('map')) { e.preventDefault(); const far = !e.target.closest('#mapNet, #mapRel'); mapOpen(at('map'), at('id') || ''); if (far) window.scrollTo({ top: 0 }); return; }

@@ -15,6 +15,8 @@ test('三份名單同一個來源：族群強弱、題材雷達、圖解的成�
   for (const [k, v] of Object.entries(NOT_COUNTED)) for (const id of v) assert.ok(idsOf(mapOf(k)).includes(id) && !THEMES.find((t) => t.name === k).ids.includes(id), k + id);
   const has = (n, id) => THEMES.find((t) => t.name === n).ids.includes(id);
   assert.ok(has('網通', '2345') && has('封測 / 先進封裝', '6223') && !has('ASIC / IP 設計服務', '2454') && !has('PCB / CCL', '1802') && has('PCB / CCL', '1303'));
+  assert.ok(has('半導體材料與設備', '6488') && has('半導體材料與設備', '2404') && !has('半導體材料與設備', '5483') && !has('半導體材料與設備', '1785') && has('低軌衛星', '3491') && !has('低軌衛星', '2317'));
+  assert.ok(!THEMES.some((t) => t.ids.includes('2314'))); // 台揚 2026-12-21 終止上市
   assert.ok(has('散熱', '6805') && has('手機零組件', '6805') && has('機器人', '2464') && has('機器人', '3023') && !has('機器人', '2365'));
 });
 test('代號存在、同族群不重複、文字不含破折號', () => {
@@ -42,7 +44,7 @@ test('有行情時每段會顯示近 5 日比大盤', async () => {
 });
 
 test('未來方向：每個族群、每一段都有內容，進度用詞固定，來源有網址', async () => {
-  const { OUTLOOK, NOW, OUTLOOK_DATE } = await import('../lib/group-outlook.js');
+  const { OUTLOOK, NOW, NOW_IN, OUTLOOK_DATE, nowOf } = await import('../lib/group-outlook.js');
   assert.deepEqual(Object.keys(OUTLOOK).sort(), MAPS.map((m) => m.name).sort());
   for (const m of MAPS) {
     const o = OUTLOOK[m.name];
@@ -53,18 +55,20 @@ test('未來方向：每個族群、每一段都有內容，進度用詞固定�
     for (const x of o.src) assert.match(x[1], /^https:\/\//);
   }
   const all = new Set(MAPS.flatMap(idsOf));
-  for (const [id, n] of Object.entries(NOW)) {
+  for (const [k, l] of Object.entries(NOW_IN)) for (const id of Object.keys(l)) { assert.ok(idsOf(mapOf(k)).includes(id), k + id); assert.notDeepEqual(nowOf(id, k), nowOf(id), id); }
+  for (const [id, n] of [...Object.entries(NOW), ...Object.values(NOW_IN).flatMap(Object.entries)]) {
     assert.ok(all.has(id), id); assert.equal(n.length, 4, id); assert.match(n[0], /^20\d\d\/\d\d$/);
     assert.ok(['公司', '法人', '研究機構', '媒體', '財報', '整理'].includes(n[2]), id);
     if (n[3]) assert.match(n[3], /^https:\/\//); else assert.ok(['財報', '整理'].includes(n[2]), id); // 沒有網址的一定要標成整理或財報
     assert.ok(n[1].length <= 48, `${id} 太長`);
   }
   for (const o of Object.values(OUTLOOK)) for (const x of o.src) assert.match(x[2], /^20\d\d(\/\d\d)?$/);
-  assert.doesNotMatch(JSON.stringify([OUTLOOK, NOW]), /—|–/);
+  assert.doesNotMatch(JSON.stringify([OUTLOOK, NOW, NOW_IN]), /—|–/);
   const opt = { esc: String, link: (x) => x, mine: new Set(), calc: null, sPct: String, tone: () => '' };
   const d0 = Date.parse(OUTLOOK_DATE);
   assert.doesNotMatch(mapHTML(MAPS[0], { ...opt, today: d0 }), /可能過期/);
   assert.match(mapHTML(MAPS[0], { ...opt, today: d0 + 100 * 864e5 }), /可能過期/);
+  assert.match(mapHTML(mapOf('低軌衛星'), { ...opt, today: d0 + 100 * 864e5 }), /2026\/12\/30 整理的，已經 95 天/); assert.match(mapHTML(mapOf('低軌衛星'), opt), /衛星占營收 77%（2026 上半年，公司）/);
 });
 
 test('大事拆解和圖解互相對得到；成績沒用的照實寫，正在發生的排最前面', () => {

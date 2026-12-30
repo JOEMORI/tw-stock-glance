@@ -74,6 +74,7 @@
 .gnet-n { cursor: pointer; }
 .gnet-n rect { fill: var(--card); stroke: var(--pill); stroke-width: 1; }
 .gnet-n text { text-anchor: middle; font-size: 15px; font-weight: 600; fill: var(--ink); }
+.gnet-n text.long { font-size: 13.5px; }
 .gnet-n .gnet-v { font-size: 12.5px; font-weight: 500; fill: var(--muted); }
 .gnet-n .gnet-v.up { fill: var(--up); }
 .gnet-n .gnet-v.down { fill: var(--down); }
@@ -113,6 +114,8 @@
 .gmap-more > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }
 .gmap-more .gmap-base { margin-bottom: 14px; }
 .fl-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px 28px; align-items: start; margin-top: 22px; }
+.fl-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.fl-top .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #FFF; }
 .fl-t { margin: 0; font-size: 22px; }
 .fl-t .small { font-size: 14px; font-weight: 500; margin-left: 6px; }
 .fl-me { margin: 6px 0 0; font-size: 18px; font-weight: 600; }
@@ -143,6 +146,18 @@ details[open] > summary.fl-sh .fl-n::before { content: '－ '; }
 .fl-co { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 50px; min-width: 0; padding: 4px 3px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; line-height: 1.25; text-align: center; text-decoration: none; cursor: pointer; }
 .fl-co b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .fl-co span { font-size: 13px; }
+.fl-co small { font-size: 12px; color: var(--muted); }
+.fl-co small.big { font-weight: 600; color: var(--ink); }
+/* 每家做什麼：一家一列，第一行名稱、漲跌、占營收多少，第二行做什麼 */
+.fl.roles .fl-seg:not(.fl-end) .fl-cos { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.fl.roles .fl-seg:not(.fl-end) .fl-co { flex-flow: row wrap; justify-content: flex-start; align-items: baseline; gap: 0 8px; min-height: 0; padding: 5px 9px 6px; text-align: left; }
+.fl.roles .fl-co em { order: 3; flex: 0 0 100%; font-style: normal; font-size: 13.5px; line-height: 1.4; }
+.fl.roles .fl-co small { order: 2; margin-left: auto; }
+.fl.roles .fl-co i { order: 1; margin-top: 0; }
+.fl.roles .fl-co.mine small { margin-right: 12px; }
+.fl.roles .fl-seg:not(.fl-end) .fl-co.mine::after { top: 10px; right: 6px; }
+.fl-co i { grid-column: 2; grid-row: 1; justify-self: end; }
+.fl.roles .fl-co.mine::after { top: 9px; }
 .fl-co i { font-size: 12px; font-style: normal; font-weight: 600; background: var(--ink); color: #FFF; padding: 0 6px; margin-top: 2px; }
 .fl-co:hover { border-color: var(--ink); color: var(--ink); }
 .fl-co.on { outline: 3px solid var(--ink); outline-offset: 0; z-index: 1; }

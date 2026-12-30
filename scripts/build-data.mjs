@@ -97,6 +97,9 @@ for (const [id, l] of Object.entries(anns || {})) write(`anns/${id}.json`, l.map
 // 族群圖解的公司：近 45 天和營運有關的公告，插件讀這一個檔（電腦沒開的日子也補得齊）
 const { buildCoAnns } = await import('../lib/co-anns.js');
 const { MAPS, idsOf } = await import('../lib/group-map.js');
+// 名單上的公司 20 個交易日都沒有成交（下市、停止交易）：在執行紀錄警告，記得從 lib/group-map.js 或 sectors.js 拿掉。台揚 2026-12-21 下市，名單就多留了九天
+const gone = market?.dates?.length >= 20 ? [...new Set([...MAPS.flatMap(idsOf), ...THEMES.flatMap((t) => t.ids)])].filter((id) => !market.prices.slice(-20).some((p) => p[id])) : [];
+if (gone.length) console.log(`::warning::名單上有 ${gone.length} 檔很久沒有成交：${gone.join('、')}`);
 write('co-anns.json', { builtAt: new Date().toISOString(), list: buildCoAnns(anns || {}, [...new Set(MAPS.flatMap(idsOf))]) });
 write('calendar.json', { confs: confs || {}, exr: exr || {} });
 if (sh) write('tdcc.json', sh);

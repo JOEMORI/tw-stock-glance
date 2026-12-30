@@ -56,7 +56,7 @@ import { SECTIONS, loadLayout, applyHidden } from './lib/layout.js';
 import { classify, ensureClassInfo, readClassInfo, CATEGORIES, catRank, loadBuiltin, builtinInfo, fineAll } from './lib/classify.js';
 import { installStockSuggest } from './lib/stock-suggest.js';
 import { initPeers } from './lib/peers-ui.js';
-import { placeHTML, placeLines, officialPlaceHTML, officialLines } from './lib/group-ui.js';
+import { placeHTML, placeLines, officialPlaceHTML, officialLines, sideLines } from './lib/group-ui.js';
 import { chartsOf } from './lib/flow-map.js';
 import { tagText } from './lib/flow-ui.js';
 import { shortName } from './lib/group-net.js';
@@ -67,7 +67,7 @@ import { loadRemote } from './lib/remote.js';
 import { dataStatus, statusHTML } from './lib/data-status.js';
 import { LEVELS } from './lib/tdcc.js';
 import { coNums } from './lib/co-nums.js';
-import { countIds, mapOf, placesOf } from './lib/group-map.js';
+import { countIds, isSide, mapOf, mainPlacesOf } from './lib/group-map.js';
 import { fundSignals, fundItems, markFresh, trimSeen } from './lib/fund-signals.js';
 import { dayStats, decompose } from './lib/decompose.js';
 import { loadEventHistory, getEventLog, activeEvents, eventsFor } from './lib/event-scan.js';
@@ -427,7 +427,7 @@ async function numsNow() {
   if (state.numsRev !== rev || state.numsFq !== fq || state.numsInfo !== state.info) { state.nums = coNums(rev, fq, (x) => (state.info[x]?.industries || []).join('、')); state.numsRev = rev; state.numsFq = fq; state.numsInfo = state.info; }
   return state.nums;
 }
-// 這檔可以看的圖：18 個族群優先，沒有的用官方產業鏈，再沒有就列同類公司
+// 這檔可以看的圖：人工整理的族群優先，沒有的用官方產業鏈，再沒有就列同類公司
 async function chartsNow(id) {
   if (!state.chains) [state.chains] = await Promise.all([loadChains(), loadBuiltin()]);
   return chartsOf(id, { chains: state.chains, fine: (state.fine ||= fineAll(state.clsOv || {})), industries: state.info[id]?.industries || [] });
@@ -442,7 +442,7 @@ async function renderPlace() {
   $('placeNote').textContent = day ? `行情 ${md(m.dates.at(-1))}` : '';
   const opt = { esc, sPct, tone, md, anns, nameOf, nums, mine: new Set(state.watch), calc: day ? state.placeCalc.calc : null, biz: builtinInfo(id)?.biz || '', short: shortName, mapCalc: day ? (n) => state.placeCalc.calc(countIds(mapOf(n))) : null, link: (x) => stockLink(x, nameOf(x)),
     tile: (x, cls, inner, title) => `<a href="#${esc(x)}" class="${cls}" data-open="${esc(x)}" title="${esc(title)}">${inner}</a>` };
-  $('placeBody').innerHTML = placesOf(id).length ? placeHTML(id, opt) : officialPlaceHTML(id, charts, opt);
+  $('placeBody').innerHTML = mainPlacesOf(id).length ? placeHTML(id, opt) : officialPlaceHTML(id, charts, opt);
 }
 function renderRel() { renderPlace(); peersUI.render(); }
 async function paintPlaceTag() {
@@ -2031,7 +2031,7 @@ const LEVEL_TEXT = { red: '需要處理', orange: '留意', gray: '照常' };
 // ---------- 明天看哪些價位 ----------
 // ---------- 預測（基準區間、相似走勢、Kronos、事件反應） ----------
 function forecastGroupIds(id) {
-  const theme = THEMES.find((t) => t.ids?.includes(id));
+  const theme = THEMES.find((t) => t.ids?.includes(id) && !isSide(t.name, id));
   if (theme?.ids?.length >= 3) return theme.ids;
   const cat = clsOf(id).cat;
   if (!cat) return [];
@@ -3000,7 +3000,7 @@ function packOf(id) {
     cond: cd && { score: cd.score, revMin3: cd.parts.revMin3.v, opChg: cd.parts.opChg.v, gmChg: cd.parts.gmChg.v },
     warns: [...(state.fundSig?.[id] || []).map((x) => x.text), rs != null && rs <= 10 && '走勢在全市場最弱的 10%', cd && cd.score <= 20 && '體質分在最差的 20%', warnTag(warnOf(state.warn, id), state.warn) && warnLine(warnOf(state.warn, id), state.warn)].filter(Boolean),
     chips: ch && { f5: ch.inst?.w5?.f, t5: ch.inst?.w5?.t, f20: ch.inst?.w20?.f, t20: ch.inst?.w20?.t, notes: ch.signals.slice(0, 5).map((x) => x.t) },
-    place: placesOf(id).length ? placeLines(id, state.nums) : officialLines(id, state.chains ? chartsOf(id, { chains: state.chains, fine: state.fine, industries: state.info[id]?.industries || [] }) : []),
+    place: [...(mainPlacesOf(id).length ? placeLines(id, state.nums) : officialLines(id, state.chains ? chartsOf(id, { chains: state.chains, fine: state.fine, industries: state.info[id]?.industries || [] }) : [])), ...sideLines(id)],
     holders: sh.length > 1 ? { big: sh.at(-1).big, chg: sh.at(-1).big - sh.at(-2).big } : null,
     events: (state.cal[id] || []).filter((e) => e.who?.self && daysTo(e.date) >= 0).map((e) => ({ date: e.date, t: e.t })),
     anns: (state.anns || {})[id] || [], news: mergeNews(newsItems(id)).map((n) => ({ date: n.date, title: n.title, source: n.srcs?.[0] || n.source })),
