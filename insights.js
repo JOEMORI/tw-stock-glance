@@ -1,0 +1,2 @@
+// ChatGPT 改的 6.1.0 有一個獨立的「每日變化」頁，6.2.0 拆進原本各頁。舊書籤連到這裡，直接轉過去
+{ const [k, v] = location.hash.slice(1).split('/'), id = /^[1-9]\d{3}$/.test(v || '') ? v : '', own = id ? `dashboard.html#${id}/rel` : 'dashboard.html'; location.replace({ daily: 'radar.html#diff', leaders: 'radar.html#cycle', clients: 'radar.html#client', turns: 'radar.html#pick=turn', flow: 'radar.html#theme', peers: own, reverse: `etf.html#find${id ? `=${id}` : ''}`, money: 'etf.html#find', dates: 'etf.html#rev', risk: 'plan.html#risk', sources: 'dashboard.html' }[k] || 'radar.html#diff'); }

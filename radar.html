@@ -33,7 +33,7 @@
   </nav>
 
   <nav id="mkTabs" class="jump-links tabs mk-tabs" role="tablist" aria-label="市場分頁">
-    <button type="button" role="tab" data-mk="market" aria-selected="true">大盤與異常</button><button type="button" role="tab" data-mk="macro" aria-selected="false">國際與總經</button><button type="button" role="tab" data-mk="event" aria-selected="false">大事拆解</button><button type="button" role="tab" data-mk="theme" aria-selected="false">題材</button><button type="button" role="tab" data-mk="pick" aria-selected="false">選股</button><button type="button" role="tab" data-mk="news" aria-selected="false">公告</button>
+    <button type="button" role="tab" data-mk="market" aria-selected="true">大盤與異常</button><button type="button" role="tab" data-mk="diff" aria-selected="false">有什麼變了</button><button type="button" role="tab" data-mk="macro" aria-selected="false">國際與總經</button><button type="button" role="tab" data-mk="event" aria-selected="false">大事拆解</button><button type="button" role="tab" data-mk="theme" aria-selected="false">題材</button><button type="button" role="tab" data-mk="pick" aria-selected="false">選股</button><button type="button" role="tab" data-mk="news" aria-selected="false">公告</button>
   </nav>
 
   <section class="card" id="marketHealth" data-mk-panel="market">
@@ -46,6 +46,11 @@
     <div class="row-between"><h2 class="sec-title">今日異常</h2><span id="anoNote" class="muted small"></span></div>
     <p class="muted small">全市場和平常不一樣的股票。每一種都附上過去出現後的實際表現，沒有明顯影響的也照實寫。這是提醒去看，不是買賣訊號。</p>
     <div id="anoBody"><p class="empty">全市場行情下載完成後計算。</p></div>
+  </section>
+
+  <section class="card" id="secDiff" data-mk-panel="diff" hidden>
+    <div class="row-between"><h2 class="sec-title">有什麼變了 <span id="dfNote" class="muted small num"></span></h2><div id="dfSeg" class="seg" role="group" aria-label="和哪一天比"><button type="button" data-v="day" aria-pressed="true">前一天</button><button type="button" data-v="week" aria-pressed="false">一週前</button><button type="button" data-v="month" aria-pressed="false">一個月前</button></div></div>
+    <div id="dfBody"><p class="empty">計算中</p></div>
   </section>
 
   <section class="card" id="secMacro" data-mk-panel="macro" hidden>
@@ -172,7 +177,7 @@
 
   <section class="card" id="secPick" data-mk-panel="pick" hidden>
     <h2 class="sec-title">選股</h2>
-    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="lab" aria-pressed="true">選股台</button><button type="button" data-pk="multi" aria-pressed="false">多重訊號</button><button type="button" data-pk="sub" aria-pressed="false">選股訂閱</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button></div>
+    <div id="pickTabs" class="cat-seg" role="tablist"><button type="button" data-pk="lab" aria-pressed="true">選股台</button><button type="button" data-pk="multi" aria-pressed="false">多重訊號</button><button type="button" data-pk="turn" aria-pressed="false">營運轉折</button><button type="button" data-pk="sub" aria-pressed="false">選股訂閱</button><button type="button" data-pk="ww" aria-pressed="false">今天可以注意</button></div>
     <div data-pk-panel="lab">
       <p class="muted small ww-sub">自己設條件，看今天有哪些股票符合，也看同一組條件從 2019 年到現在贏不贏 0050。拿來縮小研究範圍，不是買進名單。</p>
       <div id="pkPre" class="cat-seg" role="group" aria-label="現成的條件"></div>
@@ -193,6 +198,9 @@
     </div>
     <div data-pk-panel="multi" hidden>
       <div id="mlBody"><p class="empty">計算中</p></div>
+    </div>
+    <div data-pk-panel="turn" hidden>
+      <div id="tnBody"><p class="empty">計算中</p></div>
     </div>
     <div data-pk-panel="sub" hidden>
       <p class="muted small ww-sub">把常用的條件存起來，每天收盤後自動比對，告訴你誰新進、誰退出、為什麼。</p>

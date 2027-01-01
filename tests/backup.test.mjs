@@ -34,3 +34,9 @@ test('還原：自選股合併、每日紀錄只補缺的、不認識的鍵不�
   assert.deepEqual(s.watchlist, ['2454', '2330', '2317']); assert.equal(l.holdings.find((h) => h.hid === 'a').shares, 9); assert.equal(l.holdings.length, 2); assert.equal(l.plans.length, 1); assert.equal(s.holdings, undefined); assert.equal(s.evil, undefined);
   assert.deepEqual(l['pl:2026-12-15'], { mine: 1 }); assert.ok(l['arc:2026-12-15']); assert.equal(l.token, 'SECRET');
 });
+test('還原：兩邊都有紀錄時合在一起，同一筆以這台為主', async () => {
+  const b = { ...(await makeBackup({ withHoldings: true })) }; b.local = { ...b.local, decisions: [{ key: 1, text: '舊' }, { key: 2, text: '只在備份' }] };
+  await S.local.set({ decisions: [{ key: 1, text: '這台' }] }); await applyBackup(b);
+  assert.deepEqual((await S.local.get('decisions')).decisions, [{ key: 1, text: '這台' }, { key: 2, text: '只在備份' }]);
+  await applyBackup(b); assert.equal((await S.local.get('decisions')).decisions.length, 2);
+});

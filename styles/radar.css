@@ -277,3 +277,11 @@
 .warn-t { color: var(--warn); }
 .mc-g + .sub-title { margin-top: 22px; }
 @media (max-width: 900px) { .cy-dd, .cy-fw { grid-template-columns: 1fr; } }
+/* 有什麼變了、營運轉折 */
+.df-t { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 4px; } .df-t > div { border: 1px solid var(--line); padding: 10px 14px; } .df-t small { display: block; color: var(--muted); font-size: 13px; } .df-t b { font-size: 22px; }
+.df-l { list-style: none; margin: 0; padding: 0; } .df-l li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; padding: 9px 0; border-top: 1px solid var(--line-soft); } .df-l p { margin: 0 0 3px; font-size: 14px; }
+a.cy-n { display: inline-block; text-decoration: none; color: inherit; } a.cy-n:hover { text-decoration: underline; }
+.tp-w { border-left: 3px solid var(--pill); padding: 2px 0 2px 12px; } .tp-w.yes { border-color: var(--ink); }
+.fl-turn { border: 1px solid currentColor; padding: 0 5px; font-size: 12px; white-space: nowrap; }
+@media (max-width: 560px) { .df-l li { grid-template-columns: 1fr; gap: 2px; } }
+#dfBody .sub-title, #macroBody .sub-title { margin: 20px 0 8px; }

@@ -30,3 +30,5 @@
 .dc-t { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; font-size: 13px; color: var(--muted); max-width: 900px; } .dc-t textarea { border: 1px solid var(--pill); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; padding: 8px 10px; }
 .dc-form details summary { cursor: pointer; margin: 4px 0 10px; }
 .dc { border-top: 1px solid var(--line); padding: 12px 0; } .dc h4 { margin: 0; font-size: 16px; } .dc p { margin: 5px 0; white-space: pre-line; } .dc-r { border-left: 3px solid var(--ink); padding-left: 10px; }
+.et-day ul.rv-l li { display: block; max-width: none; padding: 0 0 12px; } .rv-l p { margin: 2px 0; font-size: 14px; } .rv-me { font-weight: 700; border-bottom: 2px solid var(--warn); }
+.et-ov b small { font-size: 14px; font-weight: 400; }

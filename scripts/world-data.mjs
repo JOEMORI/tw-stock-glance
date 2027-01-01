@@ -2,13 +2,27 @@
 // 每個來源各自獨立：抓不到就沿用上一次的，並保留原本的資料日，畫面上看得出是舊的。
 // 用法：node scripts/world-data.mjs <輸出資料夾> <快取 world.json>
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import * as W from '../lib/world-parse.js'; import { CLIENTS } from '../lib/client-map.js';
+import zlib from 'node:zlib'; import * as W from '../lib/world-parse.js'; import { CLIENTS } from '../lib/client-map.js';
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 const get = async (u, o = {}) => { const r = await fetch(u, { ...o, headers: { 'User-Agent': 'Mozilla/5.0 (tw-stock-glance personal research)', ...(o.headers || {}) }, signal: AbortSignal.timeout(/tpex/.test(u) ? 100e3 : 40e3) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
 const J = (u, o) => get(u, o).then((r) => r.json()), T = (u, o) => get(u, o).then((r) => r.text());
 const FX = 'https://openapi.taifex.com.tw/v1/', CBC = 'https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=', EA = 'https://service.moea.gov.tw/EE520/opendata/';
 const mergeDay = (old = [], add = [], n = 260) => { const m = new Map(old.map((x) => [x[0], x])); for (const x of add) if (x) m.set(x[0], x); return [...m.values()].sort((a, b) => a[0].localeCompare(b[0])).slice(-n); };
 const MOF = 'https://web02.mof.gov.tw/njswww/webMain.aspx?sys=220&ym=11000&kind=21&type=4&funid=i8121&cycle=41&outmode=12&compmode=00&outkind=1&fld0=1&codlst0=11111111111111111111111111111111111111111111111111';
+
+// 國發會的開放資料（data.gov.tw 資料集 6099）是一個壓縮檔
+const NDC = 'https://ws.ndc.gov.tw/Download.ashx?icon=.zip&n=5pmv5rCj5oyH5qiZ5Y%2BK54eI6JmfLnppcA%3D%3D&u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvNTc4MS82MzkyL2VhMjM1YmQ5LWQwNTItNGE2OS1hYmZjLWQ1Yzc4NWQzZDBlMi56aXA%3D';
+// 壓縮檔裡名稱符合 re 的第一個檔案，轉成文字
+export function unzipText(buf, re) {
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('壓縮檔不完整');
+  for (let i = 0, p = buf.readUInt32LE(e + 16); i < buf.readUInt16LE(e + 10); i++) {
+    const way = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), at = buf.readUInt32LE(p + 42), name = buf.toString('utf8', p + 46, p + 46 + nl);
+    if (re.test(name)) { const s = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28), raw = buf.subarray(s, s + size); return (way === 8 ? zlib.inflateRawSync(raw) : raw).toString('utf8'); }
+    p += 46 + nl + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  throw new Error('壓縮檔裡沒有要的檔案');
+}
+const TIP = 'https://taiwanindex.com.tw/news/', TIP0 = 466; // 公告是連號，從 2026 年 12 月那幾則開始往後看
 
 // 每個來源：[代號, 名稱, 出處網址, 抓取]。回傳 { d 資料日, v 內容 }
 export const SOURCES = [
@@ -24,6 +38,12 @@ export const SOURCES = [
   ['us', '美國公債殖利率', 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve', async (old) => { const y = new Date().getUTCFullYear(), u = (n) => `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${n}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${n}&page&_format=csv`; let l = W.parseTreasury(await T(u(y))); if (l.length < 20 && !(old?.length > 200)) l = [...W.parseTreasury(await T(u(y - 1))), ...l]; if (!l.length) throw new Error('格式變了'); const v = mergeDay(old, l); return { d: v.at(-1)[0], v }; }],
   ['ord', '外銷訂單', 'https://www.moea.gov.tw/Mns/dos/content/Content.aspx?menu_id=6713', async () => { const v = {}; for (const [k, f] of [['all', 'b.csv'], ['ict', encodeURIComponent('經濟部統計處_外銷訂單_資訊通訊產品.csv')], ['ele', encodeURIComponent('經濟部統計處_外銷訂單_電子產品.csv')]]) { v[k] = W.parseOrders(await T(EA + f)); await sleep(800); } if (v.all.length < 13) throw new Error('格式變了'); return { d: v.all.at(-1)[0], v }; }],
   ['exp', '出口', 'https://www.mof.gov.tw/singlehtml/384fb3077bb349ea973e7fc6f13b6974?cntId=trade', async () => { const v = W.parseExports(await T(MOF), { all: /總計$/, ele: /電子零組件$/, ict: /資通與視聽產品$/, mach: /\(2\)機械$/, elec: /電機產品$/, metal: /15\.基本金屬及其製品$/, plas: /7\.塑膠、橡膠及其製品$/, text: /11\.紡織品$/, opt: /光學及精密儀器$/, trans: /17\.運輸工具$/ }); if (!(v.all?.length > 12)) throw new Error('格式變了'); return { d: v.all.at(-1)[0], v }; }],
+  ['ndc', '景氣對策信號', 'https://data.gov.tw/dataset/6099', async () => { const v = W.parseLight(unzipText(Buffer.from(await (await get(NDC)).arrayBuffer()), /(^|\/)景氣指標與燈號\.csv$/)); if (v.length < 24) throw new Error('格式變了'); return { d: v.at(-1)[0], v }; }],
+  ['ip', '工業生產指數', 'https://data.gov.tw/dataset/6607', async () => { const v = W.parseIp(await T(EA + 'd.csv')); if (!(v.all?.length >= 13) || !v.mfg) throw new Error('格式變了'); return { d: v.all.at(-1)[0], v }; }],
+  ['idx', '指數定期審核', 'https://taiwanindex.com.tw/news', async (old) => { // 一天最多往後看 12 則，每則隔 2 秒；還沒有的編號會被轉走，就停
+    const list = old?.list || []; let n = old?.n || TIP0 - 1, seen = 0;
+    for (let i = 0; i < 12; i++) { const r = await fetch(TIP + (n + 1), { redirect: 'manual', headers: { 'User-Agent': 'tw-stock-glance (+https://github.com/JOEMORI/tw-stock-glance)' }, signal: AbortSignal.timeout(30e3) }); if (r.status !== 200) { if (r.status >= 400 && r.status !== 404) throw new Error(`HTTP ${r.status}`); break; } n++; seen++; for (const x of W.parseReview(await r.text(), TIP + n)) if (!list.some((y) => y.name === x.name && y.eff === x.eff)) list.push(x); await sleep(2000); }
+    if (!list.length) throw new Error('沒有可以讀的公告'); list.sort((a, b) => a.eff.localeCompare(b.eff)); return { d: list.map((x) => x.ann).sort().at(-1), v: { n, list: list.slice(-120) } }; }],
   ['co', '海外客戶季報', 'https://www.sec.gov/edgar/search/', async (old) => {
     const v = {}, sec = process.env.SEC_CONTACT; let ok = 0;
     for (const c of CLIENTS) {

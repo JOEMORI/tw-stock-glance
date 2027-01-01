@@ -71,6 +71,7 @@ python3 scripts/check_pages.py [本機資料 JSON] [截圖資料夾] [每晚整�
 - `npm test`：全部離線，不連網。`tests/indicators-golden.test.mjs` 固定 MA、RSI、KD、MACD 與訊號的結果，不可更動。
 - `scripts/check_pages.py`：用瀏覽器實際打開每一頁，檢查程式錯誤、版面溢出與按鈕樣式，需要 playwright。
 - `node scripts/check-cycle.mjs <歷史資料夾>`：重驗景氣狀態、資金輪動、多重訊號過去準不準，數字抄在 `lib/cycle.js`。
+- `python3 scripts/check-turns.py <行情> <月營收> <季報>`：重驗營運轉折過去準不準，數字抄在 `lib/turns.js` 的 `TURNS`。
 - 發布前另外要在真的 Chromium 按一次「現在更新」。
 
 ## 發布

@@ -5,7 +5,7 @@ const FQ = (g) => { const o = {}; for (let y = 2025; y <= 2026; y++) for (let q 
 test('月份往回算會跨年', () => { assert.equal(monthBack('2026-01', 1), '2025-12'); assert.equal(monthBack('2026-11', 23), '2024-12'); });
 test('產業合計：先加總再算年增，缺月份的公司不算；毛利率用同一批公司比', () => {
   const o = groupOps(['1', '2', '3'], { rev: { ...R({ 1: (i) => (i < 3 ? 1.5 : 1.2), 2: () => 1.1 }) }, fq: FQ({ 1: [20, 30], 2: [20, 22] }), ym: '2026-11' });
-  assert.equal(o.n, 2); assert.equal(Math.round(o.now), 30); assert.equal(Math.round(o.was), 15); assert.equal(o.up, 100); assert.equal(o.ql, '2026Q3'); assert.equal(Math.round(o.gm), 26); assert.equal(Math.round(o.dgm), 6); assert.equal(o.mon.length, 6); assert.equal(stateOf(o), 'grow');
+  assert.equal(o.n, 2); assert.equal(Math.round(o.now), 30); assert.equal(Math.round(o.was), 15); assert.equal(o.up, 100); assert.equal(o.ql, '2026Q3'); assert.equal(Math.round(o.gm), 26); assert.equal(Math.round(o.dgm), 6); assert.equal(o.mon.length, 6); assert.equal(stateOf(o), null); // 三家只有兩家可比，數字照列，不下結論
 });
 test('五種狀態的分界', () => {
   const s = (now, was, up = 60, dgm = 0) => stateOf({ now, was, up, dgm, n: 5 });

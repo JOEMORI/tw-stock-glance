@@ -8,8 +8,8 @@ import { getHoldings } from './lib/tracking.js';
 import { readMarket, tstToday } from './lib/market.js';
 import { loadRemote, stampHTML } from './lib/remote.js';
 import { rankStocks } from './lib/stock-suggest.js';
-import { row, search, merge, isEtf } from './lib/etf.js';
-import { findHTML, oneHTML, compareHTML, mixHTML, divHTML } from './lib/etf-ui.js';
+import { row, search, merge, isEtf, creations } from './lib/etf.js';
+import { findHTML, oneHTML, compareHTML, mixHTML, divHTML, reviewHTML } from './lib/etf-ui.js';
 initScale(); initShell();
 const S = { list: [], by: {}, w: {}, bad: {}, hist: {}, div: {}, info: {}, mine: new Set(), tab: 'find', n: 60, one: '', a: '', b: '', parts: null, base: [], dv: 'mine' };
 const nameOf = (id) => S.by[id]?.name || S.info[id]?.name || id, catOf = (id) => (S.info[id]?.industries?.[0] || '').replace(/工業$|業$/, '') || (isEtf(id) ? 'ETF（未拆解）' : '');
@@ -23,7 +23,7 @@ const say = (t) => { $('status').textContent = t || ''; };
 function paintFind() {
   const f = $('fForm').elements, q = f.holds.value.trim(), h = q ? resolve(q, { stock: true }) : '';
   if (q && (!h || isEtf(h))) { $('fNote').textContent = `找不到「${q}」這檔股票`; $('fBody').innerHTML = ''; return; }
-  const l = search(S.list, { q: f.q.value, kind: f.kind.value, holds: h, w: S.w, sort: f.sort.value });
+  const l = search(S.list, { q: f.q.value, kind: f.kind.value, holds: h, w: S.w, sort: f.sort.value, flow: (id) => creations(S.hist[id], 5)?.v });
   $('fNote').innerHTML = `${h ? `裡面有 ${esc(nameOf(h))} 的 ETF ${l.length} 檔（只查得到台股 ETF）` : `${l.length} 檔`}　${stampHTML({ d: S.date, at: S.at, src: '證交所', url: 'https://mis.twse.com.tw/stock/etf_nav.jsp?ex=tse' }, { esc })}`;
   $('fBody').innerHTML = findHTML(l, { n: S.n, hist: S.hist, w: S.w, holds: h, mine: S.mine });
 }
@@ -47,7 +47,8 @@ function paintDiv() {
   $('dSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.dv)));
   const l = Object.entries(S.div).flatMap(([id, r]) => r.map(([d, c]) => ({ id, d, c, name: nameOf(id) }))); $('dBody').innerHTML = divHTML(l, { today: tstToday(), etfOf: (id) => S.by[id], mine: S.mine, all: S.dv === 'all' });
 }
-const PAINT = { find: paintFind, one: paintOne, compare: paintCompare, mix: paintMix, div: paintDiv };
+async function paintRev() { S.idx ??= (await loadRemote('world').catch(() => null))?.v?.idx || false; $('rBody').innerHTML = reviewHTML(S.idx, { today: tstToday(), list: S.list, nameOf, mine: S.mine, q: $('rForm').elements.q.value }); }
+const PAINT = { find: paintFind, one: paintOne, compare: paintCompare, mix: paintMix, div: paintDiv, rev: paintRev };
 function setTab(t, push = true) {
   S.tab = t; document.querySelectorAll('#etTabs [data-t]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === t))); document.querySelectorAll('[data-p]').forEach((p) => { p.hidden = p.dataset.p !== t; });
   if (push) history.replaceState(null, '', `#${t}${t === 'one' && S.one ? `=${S.one}` : t === 'compare' && S.a && S.b ? `=${S.a},${S.b}` : ''}`);
@@ -69,6 +70,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-more]')) { S.n += 60; paintFind(); } const all = e.target.closest('[data-all]'); if (all) { all.previousElementSibling.querySelectorAll('tr[hidden]').forEach((r) => { r.hidden = false; }); all.remove(); }
   const x = e.target.closest('[data-x]'); if (x) { S.parts.splice(+x.dataset.x, 1); paintMix(); }
 });
+$('rForm').addEventListener('input', () => { if (S.list.length) paintRev(); }); $('rForm').addEventListener('submit', (e) => e.preventDefault());
 $('oForm').addEventListener('submit', (e) => { e.preventDefault(); const id = resolve(e.target.elements.id.value); if (!id) return say('找不到這檔 ETF'); say(''); openOne(id); });
 $('oForm').elements.id.addEventListener('change', (e) => { if (S.by[e.target.value.split(' ')[0]]) $('oForm').requestSubmit(); });
 $('cForm').addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.elements, a = resolve(f.a.value), b = resolve(f.b.value); if (!a || !b) return say('找不到這檔 ETF'); say(''); [S.a, S.b] = [a, b]; setTab('compare'); });
@@ -80,6 +82,7 @@ $('refresh').addEventListener('click', () => init(true));
 window.addEventListener('hashchange', route);
 
 async function init(force = false) {
+  if (force) { S.idx = null; await loadRemote('world', { force }).catch(() => null); }
   document.documentElement.dataset.convention = (await getSettings()).convention;
   // 股票名稱第一次要向交易所下載，可能要十幾秒：先畫，名稱到了再補一次
   const names = getStockInfo().catch(() => ({})), quick = await Promise.race([names, new Promise((r) => setTimeout(r, 600, null))]);

@@ -33,7 +33,7 @@
   </nav>
 
   <nav id="etTabs" class="jump-links tabs mk-tabs" role="tablist" aria-label="ETF 分頁">
-    <button type="button" role="tab" data-t="find" aria-selected="true">找 ETF</button><button type="button" role="tab" data-t="one" aria-selected="false">這檔裡面有什麼</button><button type="button" role="tab" data-t="compare" aria-selected="false">比較兩檔</button><button type="button" role="tab" data-t="mix" aria-selected="false">合起來看</button><button type="button" role="tab" data-t="div" aria-selected="false">配息日曆</button>
+    <button type="button" role="tab" data-t="find" aria-selected="true">找 ETF</button><button type="button" role="tab" data-t="one" aria-selected="false">這檔裡面有什麼</button><button type="button" role="tab" data-t="compare" aria-selected="false">比較兩檔</button><button type="button" role="tab" data-t="mix" aria-selected="false">合起來看</button><button type="button" role="tab" data-t="div" aria-selected="false">配息日曆</button><button type="button" role="tab" data-t="rev" aria-selected="false">指數調整</button>
   </nav>
   <datalist id="stockList"></datalist>
   <datalist id="etfList"></datalist>
@@ -43,7 +43,7 @@
       <label class="grow">名稱、代號、投信或指數<input name="q" type="search" placeholder="例如 高股息、元大、0050"></label>
       <label class="grow">裡面有哪檔股票<input name="holds" type="search" placeholder="例如 2330、台積電"></label>
       <label>種類<select name="kind"><option value="">全部</option><option value="tw">台股</option><option value="fx">海外</option><option value="bond">債券</option><option value="lev">槓桿反向</option><option value="other">其他</option></select></label>
-      <label>排序<select name="sort"><option value="aum">規模大到小</option><option value="prem">折溢價大到小</option><option value="id">代號</option></select></label>
+      <label>排序<select name="sort"><option value="aum">規模大到小</option><option value="in">近 5 天申購最多</option><option value="out">近 5 天贖回最多</option><option value="prem">折溢價大到小</option><option value="id">代號</option></select></label>
     </form>
     <p id="fNote" class="muted small"></p>
     <div id="fBody"><p class="empty">載入中</p></div>
@@ -66,6 +66,11 @@
   <section class="card" data-p="div" hidden>
     <div class="row-between"><h2 class="sec-title">配息日曆</h2><div id="dSeg" class="seg" role="group" aria-label="範圍"><button type="button" data-v="mine" aria-pressed="true">我的</button><button type="button" data-v="all" aria-pressed="false">全部 ETF</button></div></div>
     <div id="dBody"></div>
+  </section>
+  <section class="card" data-p="rev" hidden>
+    <h2 class="sec-title">指數調整：哪些公司被納入、刪除</h2>
+    <form id="rForm" class="et-form" autocomplete="off"><label class="grow">找指數、ETF 或公司<input name="q" type="search" placeholder="例如 0050、高股息、聯發科"></label></form>
+    <div id="rBody"><p class="empty">載入中</p></div>
   </section>
   <footer class="foot">資料來源：證交所基本市況報導、各投信公布的申購買回清單、ETF 資訊網、櫃買中心。每晚整理一次，不構成投資建議。</footer>
 </div>

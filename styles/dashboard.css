@@ -672,3 +672,4 @@ th[aria-sort='ascending'] .th-sort::after { content: ' ▲'; font-size: 10px; }
 .cy-more { margin: 12px 0; } .cy-more summary { cursor: pointer; color: var(--muted); }
 .warn-t { color: var(--warn); }
 .tr-sub { margin: 14px 0 6px; font-size: 14px; }
+.pt-h th { border-top: 1px solid var(--line); padding-top: 12px; }

@@ -44,10 +44,16 @@ import { coNums } from './lib/co-nums.js';
 import { readPrefix } from './lib/backfill.js';
 import { latestMonth } from './lib/condition.js';
 import { isFinancial, isBuilder } from './lib/quality.js';
-import { groupOps, stateOf, moves, strength, instShare, flowShare, turns, multi, monthBack } from './lib/cycle.js';
+import { groupOps, stateOf, moves, strength, instShare, flowShare, turns, multi, monthBack, instCum } from './lib/cycle.js';
 import { heatHTML, turnHTML, cyclePast, flowSVG, flowTable, flowPast, multiHTML } from './lib/cycle-ui.js';
 import { clientHTML, clientOrder } from './lib/client-ui.js';
 import { macroHTML } from './lib/macro-ui.js';
+import { dayView, baseIndex, changes, etfMoves, turnsOf } from './lib/turns.js';
+import { diffHTML, turnPickHTML } from './lib/turns-ui.js';
+import { myAnnouncements } from './lib/announce.js';
+import { annKind } from './lib/inbox.js';
+import { getHoldings } from './lib/tracking.js';
+import { CLIENTS } from './lib/client-map.js';
 import { loadRemote } from './lib/remote.js';
 import { loadUsEarnings } from './lib/macro.js';
 import { scanNow, removeScan, scansHTML } from './lib/subscriptions.js';
@@ -538,13 +544,13 @@ $('mapMode').addEventListener('click', (e) => { const b = e.target.closest('[dat
 async function cycleData() {
   const m = state.healthMkt || state.market; if (!(m?.dates?.length >= 45)) return null;
   const [rev, fq, arc] = await Promise.all([readPrefix('rev:'), readPrefix('fq:'), readArchive().catch(() => [])]), ym = latestMonth(rev);
-  const days = instDays(arc), key = [m.dates.at(-1), m.dates.length, ym, days.at(-1)?.date, Object.keys(state.info).length].join();
+  const days = instDays(arc), key = [m.dates.at(-1), m.dates.length, ym, days.at(-1)?.date, days.length, Object.keys(fq).length, Object.keys(state.info).length].join();
   if (state.cyc?.key === key) return state.cyc;
   const mv = moves(m, 20), cut = { dates: m.dates.slice(0, -20), prices: m.prices.slice(0, -20) }, mvOld = cut.dates.length >= 20 ? moves(cut, 20) : null;
-  const cum = (d, mk) => (d.length >= 15 ? ['f', 't'].map((who) => cumulate(d, mk, { who, n: 20 })) : []), cums = cum(days, m), cumsOld = days.length >= 38 ? cum(days.slice(0, -20), m) : [];
+  const cums = instCum(days, m), cumsOld = instCum(days, cut);
   const odd = (id) => { const c = state.info[id]?.industries?.[0] || ''; return isFinancial(c) || isBuilder(c); }; // 金融、建商的營收年增不能比
   const ind = {}; for (const [id, x] of Object.entries(state.info)) { const c = x.industries?.[0]; if (/^[1-9]\d{3}$/.test(id) && c && !SKIP_INDUSTRY.test(c)) (ind[c.replace(/工業$|業$/, '')] ||= []).push(id); }
-  state.cyc = { key, odd, m, mv, mvOld, rev, fq, ym, cums, cumsOld, sets: { theme: MAPS.map((x) => ({ name: x.name, ids: countIds(x), map: true })), ind: Object.entries(ind).filter(([, l]) => l.length >= 5).map(([name, ids]) => ({ name, ids })) }, rows: {} };
+  state.cyc = { key, odd, days, m, mv, mvOld, rev, fq, ym, cums, cumsOld, sets: { theme: MAPS.map((x) => ({ name: x.name, ids: countIds(x), map: true })), ind: Object.entries(ind).filter(([, l]) => l.length >= 5).map(([name, ids]) => ({ name, ids })) }, rows: {} };
   return state.cyc;
 }
 function cycleRows(d, set) {
@@ -591,6 +597,29 @@ async function renderMulti() {
   const ids = Object.keys(d.mv.by).filter((id) => !d.odd(id));
   $('mlBody').innerHTML = multiHTML(multi(ids, { ...d, rs, ma }), { nameOf, mine: new Set(state.watch), date: d.m.dates.at(-1) });
 }
+// 選股的「營運轉折」
+async function renderTurns() {
+  const d = await cycleData().catch(() => null); if (!d?.ym) { $('tnBody').innerHTML = '<p class="empty">等全市場行情、營收、季報下載完就會出現。</p>'; return; }
+  const rs = (d.rs ||= rsRanks(d.m)); d.turns ||= Object.entries(d.mv.by).filter(([id, x]) => !d.odd(id) && x.amt / 20 >= 2e7).map(([id, x]) => ({ id, ...turnsOf(id, d), rs: rs[id]?.rs ?? null, r20: x.r }));
+  $('tnBody').innerHTML = turnPickHTML(d.turns, { key: (state.turn ||= 'warm'), nameOf, mine: new Set(state.watch), ym: d.ym, n: (state.turnN ||= 40) });
+}
+$('tnBody').addEventListener('click', (e) => { const b = e.target.closest('[data-turn]'); if (b) { state.turn = b.dataset.turn; state.turnN = 40; renderTurns(); } else if (e.target.closest('[data-turnmore]')) { state.turnN += 40; renderTurns(); } });
+// 市場的「有什麼變了」：今天和前一天、一週前、一個月前比
+async function renderDiff() {
+  const d = await cycleData().catch(() => null), mode = (state.dfMode ||= 'day'); if (state.mk !== 'diff') return;
+  $('dfSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
+  const last = d ? d.m.dates.length - 1 : -1, k = d ? baseIndex(d.m.dates, mode) : -1;
+  if (!d || k < 21) { $('dfNote').textContent = ''; $('dfBody').innerHTML = '<p class="empty">等全市場行情下載完就會出現，第一次大約要幾分鐘。</p>'; return; }
+  const holds = await getHoldings().catch(() => []), own = [...new Set([...state.watch, ...holds.map((h) => h.id)])], ids = own.filter((id) => /^[1-9]\d{3}$/.test(id)), key = ids.join();
+  const days = d.days, view = (i) => { const q = `${i}|${key}`; return ((d.views ||= {})[q] ||= dayView(d.m, i, { days, rev: d.rev, fq: d.fq, groups: d.sets.theme, ids, odd: d.odd })); };
+  const now = view(last), old = view(k); if (!now || !old) return; const since = old.date;
+  const [anns, w, world, etf] = await Promise.all([myAnnouncements().catch(() => ({})), loadRemote('etf-w').catch(() => null), loadRemote('world').catch(() => null), loadRemote('etf').catch(() => null)]); if (state.mk !== 'diff') return;
+  const fund = Object.fromEntries((etf?.v.list || []).map((x) => [x[0], x[1]])), nm = (id) => state.info[id]?.name || fund[id] || id, news = own.flatMap((id) => (anns?.[id] || []).filter((a) => a.d > since && annKind(a)).map((a) => ({ id, d: a.d, s: a.s }))).sort((a, b) => b.d.localeCompare(a.d));
+  const co = world?.v?.co?.v || {}, clients = CLIENTS.filter((c) => co[c.k]?.since > since).map((c) => ({ k: c.k, name: c.name, t: `公布新一季財報，營收年增 ${sPct(co[c.k].rev.at(-1)[2], 0)}` })), idx = (world?.v?.idx?.v.list || []).filter((x) => x.ann > since && (x.add.length || x.out.length));
+  $('dfNote').textContent = `${md(now.date)} 和 ${md(since)} 比`;
+  $('dfBody').innerHTML = diffHTML({ now, old, ...changes(now, old), news, etf: etfMoves(w?.v.w, ids, since), clients, idx, hasMine: own.length > 0 }, { nameOf: nm, fundOf: (id) => fund[id] || id, mine: new Set(d.sets.theme.filter((g) => g.ids.some((id) => own.includes(id))).map((g) => g.name)) });
+}
+$('dfSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { state.dfMode = b.dataset.v; renderDiff(); } });
 async function renderSubs(run = false) {
   if (run && state.market) await scanNow(state.healthMkt || state.market, state.info).catch(() => []);
   const { scans = [] } = await chrome.storage.local.get('scans'); $('subBody').innerHTML = scansHTML(scans, { nameOf, esc, md });
@@ -819,7 +848,7 @@ async function init() {
   sectorsUI.render();
   renderThemes();
   if (!$('secPick').hidden) picker.render(); // 從連結直接開「選股」時，行情這時才讀到
-  if (state.pk === 'multi') renderMulti(); if (state.mk === 'map' && ['cycle', 'chain', 'client'].includes(state.mapMode)) renderMapPanel();
+  if (state.pk === 'multi') renderMulti(); if (state.pk === 'turn') renderTurns(); if (state.mk === 'diff') renderDiff(); if (state.mk === 'map' && ['cycle', 'chain', 'client'].includes(state.mapMode)) renderMapPanel();
   loadWatch();
   await build();
   // 全市場行情若不是最新，背景補齊後重算股價反應
@@ -847,7 +876,7 @@ $('pickTabs').addEventListener('click', (e) => {
   if (!b) return;
   $('pickTabs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelectorAll('[data-pk-panel]').forEach((p) => { p.hidden = p.dataset.pkPanel !== b.dataset.pk; });
-  if (b.dataset.pk === 'lab') picker.render(); else if (b.dataset.pk === 'multi') renderMulti(); else if (b.dataset.pk === 'sub') renderSubs();
+  if (b.dataset.pk === 'lab') picker.render(); else if (b.dataset.pk === 'multi') renderMulti(); else if (b.dataset.pk === 'turn') renderTurns(); else if (b.dataset.pk === 'sub') renderSubs();
   state.pk = b.dataset.pk;
 });
 // ---------- 分頁：市場（大盤與異常、大事拆解、題材、選股、公告）與產業關係 ----------
@@ -867,6 +896,7 @@ function setMk(t) {
   document.title = `${name}・台股收盤速覽`;
   if (t === 'event') renderEvents();
   if (t === 'macro') renderMacro();
+  if (t === 'diff') renderDiff();
   if (t === 'pick') picker.render();
   if (map) renderMapPanel();
   if (t === 'theme') { renderThemes(); window.dispatchEvent(new Event('resize')); } // 藏起來時寬度是 0，切過來再畫
@@ -886,10 +916,10 @@ function route() {
   else if (hk === 'map') { const p = parseMapHash(hv); mapOpen(p.name, p.id); }
   else if (hk === 'chain') { state.mapMode = 'chain'; setMk('map'); }
   else if (hk === 'group') { if (/^[0-9A-Z]{4,6}$/.test(hv || '')) { state.grp = { sort: 'size', two: false, q: hv }; $('grpQ').value = hv; } state.mapMode = 'group'; setMk('map'); }
-  else if (hk === 'pick' || hk === 'secPick') { if (hv && !['ww', 'multi', 'sub'].includes(hv)) picker.setPreset(hv); setMk('pick'); if (['ww', 'multi', 'sub'].includes(hv)) $('pickTabs').querySelector(`[data-pk="${hv}"]`).click(); } // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
+  else if (hk === 'pick' || hk === 'secPick') { if (hv && !['ww', 'multi', 'turn', 'sub'].includes(hv)) picker.setPreset(hv); setMk('pick'); if (['ww', 'multi', 'turn', 'sub'].includes(hv)) $('pickTabs').querySelector(`[data-pk="${hv}"]`).click(); } // #pick=plan、rev、cheap、avoid 直接開那組條件；以前的選股方式一律開選股台
   else if (hk === 'impactSec') { setMk('news'); $('impactSec').scrollIntoView({ block: 'start' }); }
   else if (hk === 'cycle' || hk === 'client') { if (hk === 'client' && /^[A-Z]{2,5}$/.test(hv || '')) state.client = hv; if (hk === 'cycle' && hv) state.cyOpen = decodeURIComponent(hv); state.mapMode = hk; setMk('map'); }
-  else if (['market', 'macro', 'theme', 'news', 'event'].includes(hk)) setMk(hk);
+  else if (['market', 'diff', 'macro', 'theme', 'news', 'event'].includes(hk)) setMk(hk);
 }
 setTimeout(route, 0);
 window.addEventListener('hashchange', route);
